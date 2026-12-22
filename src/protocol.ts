@@ -112,11 +112,19 @@ export interface Api {
   'work.open': { input: { workspaceId: string }; output: null }
 }
 
+/** What the worker tells open panels on its own. */
+export interface Events {
+  /** The workspace exists, but its agent did not start. */
+  'work.agentFailed': { message: string }
+}
+
 type Wire = { [K in keyof Api]: { input: Api[K]['input']; output: Answer<Api[K]['output']> } }
 
 declare module 'orca' {
   interface PluginRequests extends Wire {}
+  interface PluginPanelEvents extends Events {}
 }
 declare module 'orca/host' {
   interface PluginRequests extends Wire {}
+  interface PluginPanelEvents extends Events {}
 }

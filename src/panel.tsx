@@ -1,11 +1,12 @@
 // The Taiga panel. Orca compiles this file when it loads it: there is no build step.
-import { Button, Callout, Heading, Image, Input, Row, Skeleton, Stack, Text, read, set, type PanelContext } from 'orca'
+import { Button, Callout, Heading, Image, Input, Row, Skeleton, Stack, Text, plugin, read, set, type PanelContext } from 'orca'
 import { ItemView } from './item-view'
 import { Header, ListView } from './list-view'
 import * as state from './state'
 import { isInsecure } from './taiga/url'
 
-export function setup(_ctx: PanelContext): void {
+export function setup(ctx: PanelContext): void {
+  ctx.subscriptions.push(plugin.on('work.agentFailed', ({ message }) => set(state.notice, { tone: 'warning', text: message })))
   void state.restore()
 }
 

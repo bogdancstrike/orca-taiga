@@ -5,7 +5,7 @@
 | Types | `npx tsc -p .` | Panel/worker contract |
 | Unit and panel | `orca plugin test .` | Client, mapping, board logic, prompt, links, worker, panel on a mock host |
 | Render check | `orca plugin check .` | Each screen draws within Orca's limits |
-| Live API | `node --test dev/live.test.mjs` | The real client against `dev/taiga` |
+| Live API | `TAIGA_LIVE=1 orca plugin test .` | The real worker against `dev/taiga` |
 | In Orca | `orca plugin dev load .`, then `orca plugin shot` | The acceptance list below |
 
 ## Acceptance in Orca, with ACME (Scrum) and DEMO (Kanban)

@@ -14,6 +14,7 @@ import { ENDPOINT, mapComments, mapItem, mapProject, mapProjectRef } from './tai
 import { parseAddress } from './taiga/url'
 
 type StoredSession = Session & { api: string }
+type CreateParams = { projectId: string; hostId: string; name: string; open: boolean; baseBranch?: string; agent?: string; prompt?: string }
 type SavedWorkspace = { id: string; name: string }
 
 export default function activate(orca: OrcaWorkerApi): void {
@@ -229,6 +230,55 @@ export default function activate(orca: OrcaWorkerApi): void {
     }
   })
 
+  type Created = { workspaceId: string; name: string | null; branch: string | null; agentError?: Error }
+
+  /**
+   * Answers once the worktree exists. `workspace.create` itself waits for the project's setup and for
+   * the agent to take its prompt, which can be minutes if the agent first asks to log in or to trust
+   * the folder. A failure after that point is posted to the panel.
+   */
+  function createWorkspace(params: CreateParams, before: Set<string>, marker: string): Promise<Created> {
+    const find = async (id?: string) => {
+      const { workspaces } = await orca.host.call('workspace.list')
+      return workspaces.find((w) => (id ? w.id === id : !before.has(w.id) && w.projectId === params.projectId && w.name.includes(marker)))
+    }
+    return new Promise((resolve, reject) => {
+      let answered = false
+      const answer = (created: Created) => {
+        answered = true
+        resolve(created)
+      }
+      orca.host.call('workspace.create', params).then(
+        async ({ workspaceId }) => {
+          if (answered) return
+          const made = await find(workspaceId).catch(() => undefined)
+          answer({ workspaceId, name: made?.name ?? null, branch: made?.branch ?? null })
+        },
+        async (error: Error) => {
+          if (answered) {
+            orca.log(`work.start: agent: ${error.message}`)
+            return orca.panels.post('work.agentFailed', { message: agentFailed(error) })
+          }
+          // The agent can fail after the worktree exists. Keep what was made and say what went wrong.
+          const made = await find().catch(() => undefined)
+          if (made) answer({ workspaceId: made.id, name: made.name, branch: made.branch, agentError: error })
+          else {
+            answered = true
+            reject(error)
+          }
+        }
+      )
+      const poll = async () => {
+        if (answered) return
+        const made = await find().catch(() => undefined)
+        if (answered) return
+        if (made?.branch) answer({ workspaceId: made.id, name: made.name, branch: made.branch })
+        else setTimeout(poll, 500)
+      }
+      if (params.agent) setTimeout(poll, 500)
+    })
+  }
+
   handle('work.start', async (input: StartInput): Promise<StartResult> => {
     const key: ItemKey = { projectId: input.projectId, type: input.type, id: input.id }
     const { me } = await connect()
@@ -236,7 +286,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     const warnings: string[] = []
     const name = workspaceName(item)
     const before = new Set((await orca.host.call('workspace.list')).workspaces.map((w) => w.id))
-    const params = {
+    const params: CreateParams = {
       projectId: input.orcaProjectId,
       hostId: input.hostId,
       name,
@@ -245,21 +295,11 @@ export default function activate(orca: OrcaWorkerApi): void {
       ...(input.agent && { agent: input.agent, prompt: await promptFor(item, input) })
     }
 
-    let workspaceId: string
-    try {
-      workspaceId = (await orca.host.call('workspace.create', params)).workspaceId
-    } catch (error) {
-      // The agent can fail after the worktree exists. Keep what was made and say what went wrong.
-      const { workspaces } = await orca.host.call('workspace.list')
-      const made = workspaces.find((w) => !before.has(w.id) && w.projectId === input.orcaProjectId && w.name.includes(`tg-${item.ref}`))
-      if (!made) throw error
-      workspaceId = made.id
-      warnings.push(`The workspace was created, but the agent did not start: ${(error as Error).message}`)
-    }
-
-    const created = (await orca.host.call('workspace.list')).workspaces.find((w) => w.id === workspaceId)
-    await orca.storage.set(workspaceKey(me, key), { id: workspaceId, name: created?.name ?? name })
-    const branch = created?.branch?.replace(/^refs\/heads\//, '') ?? null
+    const created = await createWorkspace(params, before, `tg-${item.ref}`)
+    const { workspaceId } = created
+    if (created.agentError) warnings.push(agentFailed(created.agentError))
+    await orca.storage.set(workspaceKey(me, key), { id: workspaceId, name: created.name ?? name })
+    const branch = created.branch?.replace(/^refs\/heads\//, '') ?? null
 
     const attempt = async (what: string, run: () => Promise<unknown>) => {
       try {
@@ -285,6 +325,8 @@ export default function activate(orca: OrcaWorkerApi): void {
     return null
   })
 }
+
+const agentFailed = (error: Error): string => `The workspace was created, but the agent did not start: ${error.message}`
 
 const publicSession = ({ address, userId, username, fullName }: StoredSession): Session => ({ address, userId, username, fullName })
 

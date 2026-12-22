@@ -25,7 +25,11 @@ Panels have no network access, so all I/O lives in the worker. The panel never s
 | `src/launch.ts` | Workspace name, acceptance criteria, agent prompt | protocol |
 | `src/links.ts` | Writes and reads branch / PR link comments | protocol |
 | `src/worker.ts` | Request handlers; wires the above to Orca | all but panel |
-| `src/panel.tsx`, `src/views.tsx` | Screens | protocol, board, launch |
+| `src/state.ts` | Panel state and every action that changes it | protocol, board |
+| `src/panel.tsx`, `src/list-view.tsx`, `src/item-view.tsx` | Screens | state, board, launch |
+
+A worker answer is `{ok, value}` or `{ok, code, message}`: Orca replaces error codes it does not know,
+so expected failures such as a version conflict cannot travel as thrown errors.
 
 No build step and no runtime dependencies: Orca transpiles the TypeScript when it loads it.
 
@@ -51,7 +55,10 @@ plugin reports a conflict and reloads instead of overwriting.
 3. Orca caps a prompt at 4,096 characters. A longer context goes to a file only the user can read
    (mode 0600), and the prompt points to it. On an SSH host that file would not exist, so the
    description is shortened there and the prompt says so.
-4. If asked: move the item to a chosen status and post the branch link.
+4. Orca answers `workspace.create` only after the project's setup ran and the agent took its prompt.
+   The worker therefore watches for the new workspace and answers as soon as it exists; an agent that
+   fails later is reported to the open panel.
+5. If asked: move the item to a chosen status and post the branch link.
 
 A step that fails after the workspace exists is reported as a warning; the workspace is kept.
 

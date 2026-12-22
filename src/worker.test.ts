@@ -84,6 +84,39 @@ test('keeps the workspace when only the agent failed', async () => {
   assert.match(answer.value.warnings[0], /claude is not installed/)
 })
 
+test('answers while the agent is still starting, and reports a late failure', async () => {
+  const taiga = fakeTaiga()
+  let failAgent = (_: Error) => {}
+  await mountOn(() => new Promise((_, reject) => (failAgent = reject)))
+  // The kit's request() resolves only when no host call is pending, so look at the effects instead:
+  // the story moves while the agent is still starting, and a late failure is posted, not answered.
+  const pending = start()
+  for (let i = 0; i < 100 && taiga.story.status !== 2; i++) await new Promise((r) => setTimeout(r, 20))
+  assert.equal(taiga.story.status, 2)
+  assert.equal(worker!.posts.length, 0)
+  failAgent(hostError('action_failed', 'not logged in'))
+  assert.deepEqual(await pending, { ok: true, value: { workspaceId: 'w1', branch: 'me/tg-42-saved-cards', warnings: [] } })
+  assert.match(JSON.stringify(worker!.posts), /work.agentFailed.*not logged in/)
+})
+
+test('reports a workspace that could not be created', async () => {
+  const taiga = fakeTaiga()
+  const host = mockHost({
+    ...signedIn,
+    results: {
+      'workspace.list': { workspaces: [], truncated: false },
+      'workspace.create': () => {
+        throw hostError('action_failed', 'no such branch')
+      }
+    }
+  })
+  worker = await mountWorker(main, { host })
+  const answer = await start({ baseBranch: 'nope' })
+  assert.ok(!answer.ok)
+  assert.match(answer.message, /no such branch/)
+  assert.equal(taiga.patches.length, 0)
+})
+
 test('a long story goes to a private file here, and is shortened for another host', async () => {
   fakeTaiga('x'.repeat(9000))
   const { readFile, stat } = await import('node:fs/promises')
