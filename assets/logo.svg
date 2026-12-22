@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Taiga for Orca">
+  <defs>
+    <linearGradient id="sea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#134E4A"/><stop offset="1" stop-color="#0B2B33"/></linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#sea)"/>
+  <!-- Three board columns, drawn as the trees of a taiga -->
+  <g fill="#5EEAD4">
+    <path d="M132 118l58 92h-32l46 74H60l46-74H74z" opacity=".75"/>
+    <path d="M256 76l68 108h-37l54 88H171l54-88h-37z"/>
+    <path d="M380 118l58 92h-32l46 74H308l46-74h-32z" opacity=".75"/>
+  </g>
+  <!-- An orca's back and fin breaking the surface below them -->
+  <path d="M64 384c52-46 112-66 170-66 6-28 24-50 54-60-8 24-6 44 6 62 66 8 118 30 154 64z" fill="#F8FAFC"/>
+  <ellipse cx="150" cy="356" rx="22" ry="9" transform="rotate(-16 150 356)" fill="#0B2B33"/>
+  <path d="M56 412q33-22 66 0t67 0 67 0 67 0 67 0 66 0" fill="none" stroke="#5EEAD4" stroke-width="14" stroke-linecap="round"/>
+</svg>

@@ -1,0 +1,94 @@
+// What each view shows, worked out from plain data. No I/O and no components.
+import type { Item, Project, Sprint, SprintContent, Status } from './protocol'
+
+export type Filters = {
+  text: string
+  /** `any`, `none` (unassigned), `me`, or a user id as text. */
+  assignee: string
+  /** A status name rather than an id: stories, tasks and issues have separate statuses. */
+  status: string
+  priority: string
+}
+export const NO_FILTERS: Filters = { text: '', assignee: 'any', status: 'any', priority: 'any' }
+
+export const isFiltering = (f: Filters): boolean =>
+  f.text.trim() !== '' || f.assignee !== 'any' || f.status !== 'any' || f.priority !== 'any'
+
+export function matcher(f: Filters, project: Project, me: number): (item: Item) => boolean {
+  const text = f.text.trim().toLowerCase()
+  const ref = /^#?(\d+)$/.exec(text)?.[1]
+  const statusIds =
+    f.status === 'any'
+      ? null
+      : new Set(Object.entries(project.statuses).flatMap(([type, list]) => list.filter((s) => s.name === f.status).map((s) => `${type}:${s.id}`)))
+  return (item) => {
+    if (f.assignee === 'none' && item.assignees.length > 0) return false
+    if (f.assignee === 'me' && !item.assignees.includes(me)) return false
+    if (/^\d+$/.test(f.assignee) && !item.assignees.includes(Number(f.assignee))) return false
+    if (statusIds && !statusIds.has(`${item.type}:${item.status}`)) return false
+    if (f.priority !== 'any' && item.priority !== null && String(item.priority) !== f.priority) return false
+    if (!text) return true
+    if (ref && String(item.ref) === ref) return true
+    return item.subject.toLowerCase().includes(text) || item.tags.some((t) => t.toLowerCase().includes(text))
+  }
+}
+
+export type Column = { status: Status; items: Item[]; total: number; limit: number | null; over: boolean }
+
+/** Columns in board order. Counts and limits ignore the filters, so a limit never looks respected by hiding cards. */
+export function columns(project: Project, items: Item[], keep: (item: Item) => boolean, lane: number | null): Column[] {
+  const inLane = lane === null ? items : items.filter((i) => i.swimlane === lane)
+  return project.statuses.userstory.map((status) => {
+    const all = inLane.filter((i) => i.status === status.id)
+    const limit = wipLimit(project, status, lane)
+    return { status, items: all.filter(keep), total: all.length, limit, over: limit !== null && all.length > limit }
+  })
+}
+
+function wipLimit(project: Project, status: Status, lane: number | null): number | null {
+  if (project.swimlanes.length === 0) return status.wipLimit
+  const lanes = lane === null ? project.swimlanes : project.swimlanes.filter((s) => s.id === lane)
+  const limits = lanes.map((s) => s.wipLimits.find((w) => w.status === status.id)?.limit ?? null)
+  // Without a limit on every lane there is no meaningful total.
+  return limits.length === 0 || limits.includes(null) ? null : limits.reduce<number>((sum, n) => sum + (n ?? 0), 0)
+}
+
+/** The sprint running today, else the next open one, else the latest. */
+export function defaultSprint(sprints: readonly Sprint[], today: string): Sprint | null {
+  const oldestFirst = [...sprints].sort((a, b) => a.start.localeCompare(b.start))
+  const open = oldestFirst.filter((s) => !s.closed)
+  return (
+    open.find((s) => s.start <= today && today <= s.finish) ??
+    open.find((s) => s.start > today) ??
+    open.at(-1) ??
+    oldestFirst.at(-1) ??
+    null
+  )
+}
+
+export type SprintRow = { story: Item; tasks: Item[] }
+export type SprintView = { rows: SprintRow[]; loose: Item[]; issues: Item[]; done: number; total: number }
+
+/** A story stays when it or any of its tasks matches; its own match keeps all its tasks. */
+export function sprintView(content: SprintContent, keep: (item: Item) => boolean): SprintView {
+  const known = new Set(content.stories.map((s) => s.id))
+  const rows = content.stories.flatMap((story) => {
+    const tasks = content.tasks.filter((t) => t.story === story.id)
+    if (keep(story)) return [{ story, tasks }]
+    const hits = tasks.filter(keep)
+    return hits.length > 0 ? [{ story, tasks: hits }] : []
+  })
+  const loose = content.tasks.filter((t) => t.story === null || !known.has(t.story))
+  const work = [...content.stories, ...loose, ...content.issues]
+  return {
+    rows,
+    loose: loose.filter(keep),
+    issues: content.issues.filter(keep),
+    done: work.filter((i) => i.closed).length,
+    total: work.length
+  }
+}
+
+export function groupByStatus(statuses: readonly Status[], items: readonly Item[]): { status: Status; items: Item[] }[] {
+  return statuses.map((status) => ({ status, items: items.filter((i) => i.status === status.id) })).filter((g) => g.items.length > 0)
+}
