@@ -5,7 +5,7 @@
 <h1 align="center">Taiga for Orca</h1>
 
 <p align="center">
-  <strong>Your Taiga boards, sprints, epics and issues in Orca's sidebar. Drag cards, tick criteria, and hand a story to Claude Code, Codex, OpenCode, Pi or another coding agent. When it finishes, the pull request is opened and Taiga is updated.</strong>
+  <strong>Your Taiga boards, sprints, epics and issues in Orca's sidebar. Drag cards, tick criteria, and hand a story to an agent. When it finishes, the pull request is opened and Taiga is updated.</strong>
 </p>
 
 <p align="center">
@@ -17,7 +17,7 @@
   <img alt="Works with 28 coding agents" src="https://img.shields.io/badge/coding%20agents-28-D97757">
   <img alt="Docker for development" src="https://img.shields.io/badge/Docker-dev%20Taiga-2496ED?logo=docker&logoColor=white">
   <img alt="Tested with Playwright" src="https://img.shields.io/badge/Playwright-UI%20tests-2EAD33">
-  <img alt="Version" src="https://img.shields.io/badge/version-0.2.2-informational">
+  <img alt="Version" src="https://img.shields.io/badge/version-0.2.3-informational">
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-blue"></a>
 </p>
 
@@ -57,8 +57,7 @@ Demo projects from [`dev/taiga`](dev/taiga), retaken with `npm run screenshots`.
 - **When the agent finishes**, the plugin pushes the branch, opens the pull request, comments on the Taiga item **as you**
   and moves the card. If something is in the way, it says what and lets you decide.
 
-- **Pick your agent:** Claude Code, Codex, OpenCode, Pi, Gemini CLI, Cursor, GitHub Copilot, Amp, Droid, Grok, Kimi, Qwen Code
-  and [16 more](src/agents.ts): every agent that tells Orca when it finishes. It has to be installed on the machine it runs on.
+- **Pick your agent:** any that tells Orca when it finishes ([the list](src/agents.ts)). It has to be installed on the machine it runs on.
 
 **Your boards**
 

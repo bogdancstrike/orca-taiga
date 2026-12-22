@@ -3,8 +3,8 @@
   "id": "taiga",
   "publisher": "bogdancstrike",
   "name": "Taiga",
-  "version": "0.2.2",
-  "description": "Work your Taiga boards without leaving Orca: drag Kanban cards, follow sprints, edit, comment and tick off acceptance criteria. Hand a story to Claude Code, Codex, OpenCode, Pi or another agent in its own worktree; when it finishes, the pull request opens and Taiga is updated as you.",
+  "version": "0.2.3",
+  "description": "Work your Taiga boards without leaving Orca: drag Kanban cards, follow sprints, edit, comment and tick off acceptance criteria. Hand a story to an agent in its own worktree; when it finishes, the pull request opens and Taiga is updated as you.",
   "author": {
     "name": "bogdancstrike",
     "url": "https://github.com/bogdancstrike"
