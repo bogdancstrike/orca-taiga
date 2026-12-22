@@ -1,6 +1,7 @@
 {
   "manifestVersion": 2,
   "id": "taiga",
+  "publisher": "bogdancstrike",
   "name": "Taiga",
   "version": "0.2.0",
   "description": "Your Taiga boards, sprints, epics and issues in Orca's sidebar. Start Claude Code on a story; when it finishes, the pull request is opened and Taiga updated.",
@@ -12,6 +13,15 @@
   "homepage": "https://github.com/bogdancstrike/orca-taiga",
   "license": "MIT",
   "icon": "assets/icon.png",
+  "cover": { "path": "assets/cover.png", "alt": "Taiga for Orca: a Kanban board with a card being dragged to another column" },
+  "screenshots": [
+    { "path": "docs/screenshots/kanban.png", "alt": "Kanban board with swimlanes and a card being dragged", "caption": "Drag cards between columns and swimlanes" },
+    { "path": "docs/screenshots/story.png", "alt": "A story with acceptance criteria, tasks and its properties", "caption": "Tick criteria, edit, comment, assign" },
+    { "path": "docs/screenshots/start.png", "alt": "The start form asking which repository to use", "caption": "Start an agent in its own worktree" },
+    { "path": "docs/screenshots/agent.png", "alt": "A finished agent run with its pull request and Taiga comment", "caption": "The pull request and the report arrive by themselves" },
+    { "path": "docs/screenshots/sprint.png", "alt": "The active sprint with stories and their tasks", "caption": "The active sprint, with progress" },
+    { "path": "docs/screenshots/issues.png", "alt": "Issues with priorities", "caption": "Issues by status and priority" }
+  ],
   "engines": { "orca": ">=1.4.291" },
   "execution": "trusted-worker",
   "pluginApi": 1,

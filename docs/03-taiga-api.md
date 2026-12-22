@@ -20,6 +20,10 @@ Cloud's `https://tree.taiga.io` uses `https://api.taiga.io/api/v1`.
 | One item | `GET /{epics,userstories,tasks,issues}/<id>` (only this has `description`) |
 | Comments | `GET /history/{epic,userstory,task,issue}/<id>?type=comment` |
 | Change, comment | `PATCH /{type}/<id>` `{version, status \| assigned_to \| comment}` |
+| Edit | `PATCH /{type}/<id>` with `subject`, `description`, `tags`, `due_date`, `milestone`, `swimlane` |
+| Move a card | `POST /userstories/bulk_update_kanban_order` with status, swimlane and the neighbour before or after |
+| Create | `POST /{userstories,tasks,issues}` |
+| Edit, delete a comment | `POST /history/<type>/<id>/{edit_comment,delete_comment}?id=<comment>` |
 
 ## Behaviour that shaped the design
 
@@ -32,3 +36,4 @@ Cloud's `https://tree.taiga.io` uses `https://api.taiga.io/api/v1`.
 - **With swimlanes, WIP limits live on the lane's status**, not the project's.
 - **Tags** are `[name, colour]` pairs.
 - **Web URLs:** `<web>/project/<slug>/{epic,us,task,issue}/<ref>`.
+- **`total_comments` includes deleted comments**, so the count on a card can be higher than what the item shows.

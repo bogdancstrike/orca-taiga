@@ -284,7 +284,7 @@ function StartForm({ item, project }: { item: ItemDetail; project: Project }) {
       {agent && <Field label="Instructions"><textarea rows={3} maxLength={1500} value={form.instructions} onInput={(e) => state.editStart({ instructions: e.currentTarget.value })} /></Field>}
       {project.canComment[item.type] && <Toggle label="Post the branch to Taiga" checked={form.postBranch} onChange={(postBranch) => state.editStart({ postBranch })} />}
       {agent && local && <Toggle label="When the agent finishes, open a pull request and report to Taiga" checked={form.deliver} onChange={(deliver) => state.editStart({ deliver })} />}
-      {agent && !local && <p class="quiet small">This repository is on another machine, so the pull request is up to you or the agent.</p>}
+      {agent && form.orcaProjectId && !local && <p class="quiet small">This repository is on another machine, so the pull request is up to you or the agent.</p>}
       {agent && local && form.deliver && (
         <div class="indent">
           <Toggle label="As a draft pull request" checked={form.draft} onChange={(draft) => state.editStart({ draft })} />

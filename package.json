@@ -9,6 +9,7 @@
     "types": "tsc -p .",
     "taiga": "dev/taiga/up.sh",
     "preview": "node dev/preview.mjs",
+    "screenshots": "node dev/screenshots.mjs",
     "test:ui": "node --test dev/ui.mjs"
   },
   "devDependencies": {
