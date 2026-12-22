@@ -26,6 +26,7 @@ Panels have no network access, so all I/O lives in the worker. The panel never s
 | `src/board.ts` | Pure view logic: columns, sprint rows, filters, default sprint | protocol |
 | `src/launch.ts` | Workspace name, acceptance criteria, agent prompt | protocol |
 | `src/links.ts` | Writes and reads branch / PR link comments | protocol |
+| `src/agents.ts` | The agents offered | nothing |
 | `src/checklist.ts` | Finds and ticks checkboxes in Markdown | nothing |
 | `src/runs.ts` | Agent runs: states, report parsing, pull request and comment text | protocol |
 | `src/git.ts` | Inspects and pushes a branch, finds and opens pull requests | `git`, `gh` |

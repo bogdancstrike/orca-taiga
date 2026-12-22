@@ -5,7 +5,7 @@
 <h1 align="center">Taiga for Orca</h1>
 
 <p align="center">
-  <strong>Your Taiga boards, sprints, epics and issues in Orca's sidebar. Drag cards, tick criteria, and hand a story to Claude Code. When it finishes, the pull request is opened and Taiga is updated.</strong>
+  <strong>Your Taiga boards, sprints, epics and issues in Orca's sidebar. Drag cards, tick criteria, and hand a story to Claude Code, Codex, OpenCode, Pi or another coding agent. When it finishes, the pull request is opened and Taiga is updated.</strong>
 </p>
 
 <p align="center">
@@ -14,10 +14,10 @@
   <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript&logoColor=white">
   <img alt="Preact" src="https://img.shields.io/badge/Preact-10-673AB8?logo=preact&logoColor=white">
   <img alt="Node.js worker" src="https://img.shields.io/badge/Node.js-worker-5FA04E?logo=nodedotjs&logoColor=white">
-  <img alt="Claude Code" src="https://img.shields.io/badge/Claude%20Code-hand--off-D97757?logo=anthropic&logoColor=white">
+  <img alt="Works with 28 coding agents" src="https://img.shields.io/badge/coding%20agents-28-D97757">
   <img alt="Docker for development" src="https://img.shields.io/badge/Docker-dev%20Taiga-2496ED?logo=docker&logoColor=white">
   <img alt="Tested with Playwright" src="https://img.shields.io/badge/Playwright-UI%20tests-2EAD33">
-  <img alt="Version" src="https://img.shields.io/badge/version-0.2.1-informational">
+  <img alt="Version" src="https://img.shields.io/badge/version-0.2.2-informational">
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-blue"></a>
 </p>
 
@@ -52,10 +52,13 @@ Demo projects from [`dev/taiga`](dev/taiga), retaken with `npm run screenshots`.
 
 **From story to pull request**
 
-- **Start work** creates a branch and Git worktree in Orca and starts Claude Code (or Codex, Gemini CLI, OpenCode) with the
+- **Start work** creates a branch and Git worktree in Orca and starts your agent with the
   description and acceptance criteria. If it isn't clear which repository a project belongs to, it asks once and remembers.
 - **When the agent finishes**, the plugin pushes the branch, opens the pull request, comments on the Taiga item **as you**
   and moves the card. If something is in the way, it says what and lets you decide.
+
+- **Pick your agent:** Claude Code, Codex, OpenCode, Pi, Gemini CLI, Cursor, GitHub Copilot, Amp, Droid, Grok, Kimi, Qwen Code
+  and [16 more](src/agents.ts): every agent that tells Orca when it finishes. It has to be installed on the machine it runs on.
 
 **Your boards**
 

@@ -7,7 +7,7 @@ in Taiga copy task text into prompts, name branches by hand, and go back to the 
 
 ## Goal
 
-From Orca's sidebar: pick a Taiga project, see its board or sprint, open a card, start Claude Code on
+From Orca's sidebar: pick a Taiga project, see its board or sprint, open a card, start a coding agent on
 it in its own Git worktree, and have the result, a pull request and a comment, arrive in Taiga by itself.
 
 ## Requirements
@@ -23,7 +23,7 @@ it in its own Git worktree, and have the result, a pull request and a comment, a
 | R7 | **Epics, stories, tasks and issues.** Each type can be listed (tasks inside sprint/story) and opened. |
 | R8 | **Filters.** By assignee, status and priority, plus text or `#ref` search. |
 | R9 | **Worktrees.** Create an Orca workspace (branch + Git worktree) from any item. |
-| R10 | **Agent hand-off.** Start Claude Code (or another agent) in it with the description and acceptance criteria. |
+| R10 | **Agent hand-off.** Start any agent that reports to Orca when it finishes (28, Claude Code by default) in it with the description and acceptance criteria. |
 | R11 | **Write back.** Change status and assignee, and add comments. |
 | R12 | **Links.** Attach a branch and a pull request to an item, visible to the whole team in Taiga. |
 | R13 | **Delivery.** When the agent finishes: push the branch, open a pull request, comment on the item as the logged-in user and move it to the chosen status. |

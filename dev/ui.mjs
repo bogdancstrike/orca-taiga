@@ -158,11 +158,13 @@ test('start work, the agent finishes, and the result is in Taiga', async () => {
   await page.getByText('Which repository is this for?').waitFor()
   assert.ok(await page.getByRole('button', { name: 'Create workspace' }).isDisabled())
   await page.getByLabel('Repository', { exact: true }).last().selectOption({ label: 'acme-shop' })
+  await page.getByLabel('Agent', { exact: true }).selectOption({ label: 'Pi' })
   assert.equal(await page.getByLabel('Then move to').locator('option:checked').innerText(), 'Ready for test')
   await page.getByRole('button', { name: 'Create workspace' }).click()
   await page.locator('.agent', { hasText: 'Agent working' }).waitFor()
   const [workspace] = preview.workspaces
   assert.equal(workspace.projectId, 'shop')
+  assert.equal(workspace.agent, 'pi')
   assert.match(workspace.prompt, /report\.md/)
   await preview.finishAgent(workspace, 'Do the thing\n\n- It works')
   // The remote is a folder, not GitHub, so opening a pull request fails and says so.

@@ -53,10 +53,10 @@ export async function startPreview({ port = 4900 } = {}) {
     'workspace.list': () => ({ workspaces }),
     'workspace.readContext': () => focused && { workspaceId: focused.id, branch: focused.branch, displayName: focused.name, terminals: [] },
     'project.list': () => ({ projects: [{ id: 'shop', hostId: 'local', name: 'acme-shop', kind: 'git', hidden: false }, { id: 'api', hostId: 'local', name: 'acme-api', kind: 'git', hidden: false }] }),
-    'workspace.create': ({ projectId, name, prompt }) => {
+    'workspace.create': ({ projectId, name, prompt, agent }) => {
       const path = join(work, name)
       git(shop, 'worktree', 'add', '-q', '-b', name, path)
-      focused = { id: `w${workspaces.length + 1}`, kind: 'worktree', name, projectId, path, branch: `refs/heads/${name}`, hostId: 'local', prompt }
+      focused = { id: `w${workspaces.length + 1}`, kind: 'worktree', name, projectId, agent, path, branch: `refs/heads/${name}`, hostId: 'local', prompt }
       workspaces.push(focused)
       return { workspaceId: focused.id }
     },

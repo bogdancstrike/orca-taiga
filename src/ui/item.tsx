@@ -7,18 +7,10 @@ import type { Comment, ItemDetail, Project, Run } from '../protocol'
 import * as state from '../state'
 import { Rows } from './cards'
 import { Markdown } from './markdown'
+import { AGENTS } from '../agents'
 import { Ago, Avatar, Button, Dot, Field, Icon, Loading, Pick, RunChip, TYPE_ICON, Toggle } from './parts'
 import { read, set } from './store'
 import { VIEWS } from './work'
-
-/** Agents offered for a new workspace, by Orca's ids. Claude Code is the default. */
-const AGENTS = [
-  { value: 'claude', label: 'Claude Code' },
-  { value: 'codex', label: 'Codex' },
-  { value: 'gemini', label: 'Gemini CLI' },
-  { value: 'opencode', label: 'OpenCode' },
-  { value: 'none', label: 'No agent, only the workspace' }
-]
 
 /** Stays at the top while the page scrolls, so Back is always within reach. */
 export function ItemBar() {
@@ -277,7 +269,7 @@ function StartForm({ item, project }: { item: ItemDetail; project: Project }) {
       <div class="pair">
         <Field label="Repository"><Pick label="Repository" value={form.orcaProjectId} onPick={(orcaProjectId) => state.editStart({ orcaProjectId })} options={[...(form.orcaProjectId ? [] : [{ value: '', label: 'Choose a repository…' }]), ...form.context.projects.map((p) => ({ value: p.id, label: p.hostId === 'local' ? p.name : `${p.name} (${p.hostId})` }))]} /></Field>
         <Field label="Base branch"><input placeholder="The project’s default" value={form.baseBranch} maxLength={255} onInput={(e) => state.editStart({ baseBranch: e.currentTarget.value })} /></Field>
-        <Field label="Agent"><Pick label="Agent" value={form.agent} options={AGENTS} onPick={(v) => state.editStart({ agent: v })} /></Field>
+        <Field label="Agent"><Pick label="Agent" value={form.agent} options={[...AGENTS, { value: 'none', label: 'No agent, only the workspace' }]} onPick={(v) => state.editStart({ agent: v })} /></Field>
         {canEdit && <Field label="When it starts, move to"><Pick label="When it starts, move to" value={form.moveTo} options={statuses} onPick={(moveTo) => state.editStart({ moveTo })} /></Field>}
       </div>
       {form.context.projects.length > 1 && <Toggle label={`Use this repository for everything in ${project.name}`} checked={form.remember} onChange={(remember) => state.editStart({ remember })} />}
