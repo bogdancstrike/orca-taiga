@@ -1,6 +1,6 @@
 // The panel's state and everything that changes it. Components only read atoms and call these.
 import { atom, plugin, read, set, update } from './ui/store'
-import { NO_FILTERS, applyMove, defaultSprint, statusLike, type Filters, type Move, type Place } from './board'
+import { NO_FILTERS, applyMove, defaultSprint, repositoryFor, statusLike, type Filters, type Move, type Place } from './board'
 import { toggle } from './checklist'
 import { DEFAULT_INSTRUCTIONS } from './launch'
 import type { Api, Item, ItemChange, ItemDetail, ItemKey, ItemList, ItemType, Project, ProjectRef, Run, Session, SprintContent, ViewId, WorkContext } from './protocol'
@@ -8,7 +8,10 @@ import type { Api, Item, ItemChange, ItemDetail, ItemKey, ItemList, ItemType, Pr
 export type Notice = { tone: 'danger' | 'warning' | 'success'; text: string; retry?: () => void }
 export type StartForm = {
   context: WorkContext
+  /** Empty until it is known or chosen: an agent must never start in a guessed repository. */
   orcaProjectId: string
+  /** Use this repository for the whole Taiga project from now on. */
+  remember: boolean
   baseBranch: string
   agent: string
   instructions: string
@@ -60,6 +63,8 @@ export const prUrl = atom('')
 export const start = atom<StartForm | null>(null)
 /** The last choices per project and item type, so the form is filled in next time. */
 const startChoices = atom<Record<string, StartChoices>>('startChoices', {}, { persist: 'plugin' })
+/** Which Orca repository a Taiga project, or one item, is worked on in. */
+const repositories = atom<Record<string, string>>('repositories', {}, { persist: 'plugin' })
 export const edit = atom<EditForm | null>(null)
 export const newItem = atom<NewForm | null>(null)
 export const newTask = atom('')
@@ -496,10 +501,11 @@ export const openStart = () =>
     const known = (id: string | undefined) => id === 'keep' || statuses.some((s) => String(s.id) === id)
     const guess = (pattern: RegExp) => String(statusLike(statuses, pattern)?.id ?? 'keep')
     const last = read(startChoices)[choicesKey(item)]
-    const preferred = context.projects.find((p) => p.id === context.currentProjectId) ?? context.projects[0]
+    const repository = repositoryFor(repositories.value, repositoryKeys(item), context.projects, current)
     set(start, {
       context,
-      orcaProjectId: preferred?.id ?? '',
+      orcaProjectId: repository ?? '',
+      remember: repositories.value[projectKey()] === undefined,
       baseBranch: '',
       agent: last?.agent ?? 'claude',
       instructions: DEFAULT_INSTRUCTIONS,
@@ -510,6 +516,11 @@ export const openStart = () =>
       finishStatus: last && known(last.finishStatus) ? last.finishStatus : guess(/review|test|qa/i)
     })
   })
+
+const projectKey = () => `${read(session)?.address}|${read(projectId)}`
+const itemKey = (item: { type: ItemType; id: number }) => `${projectKey()}|${item.type}:${item.id}`
+/** Most specific first: the item itself, the story or epic it belongs to, then its project. */
+const repositoryKeys = (item: ItemDetail): string[] => [itemKey(item), ...(item.parent ? [itemKey(item.parent)] : []), projectKey()]
 
 const choicesKey = (item: { type: ItemType }) => `${read(projectId)}:${item.type}`
 
@@ -539,6 +550,7 @@ export const startWork = () =>
       120_000
     )
     const { agent, moveTo, postBranch, deliver, draft, finishStatus } = form
+    update(repositories, (all) => ({ ...all, [itemKey(item)]: target.id, ...(form.remember && { [projectKey()]: target.id }) }))
     update(startChoices, (all) => ({ ...all, [choicesKey(item)]: { agent, moveTo, postBranch, deliver, draft, finishStatus } }))
     set(start, null)
     set(

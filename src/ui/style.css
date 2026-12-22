@@ -11,7 +11,9 @@
   --busy: #3b8fd4;
   --r: var(--orca-radius, 8px);
 }
-* { box-sizing: border-box; }
+.light { color-scheme: light; }
+.dark { color-scheme: dark; }
+* { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 html, body { height: 100%; margin: 0; }
 body { background: var(--orca-background); color: var(--orca-foreground); font: 13px/1.5 var(--orca-font-sans, system-ui, sans-serif); overflow: hidden; }
 #app { height: 100%; display: flex; flex-direction: column; }
@@ -49,8 +51,7 @@ input:not([type=checkbox]), textarea, .pick { font: inherit; color: inherit; bac
 input:not([type=checkbox]), textarea { padding: 5px 9px; width: 100%; min-width: 0; }
 input:not([type=checkbox]):hover, textarea:hover, .pick:hover { border-color: color-mix(in srgb, var(--orca-foreground) 24%, transparent); }
 input::placeholder, textarea::placeholder { color: var(--quiet); }
-input[type=date] { color-scheme: light; width: auto; }
-.dark input[type=date], .dark select { color-scheme: dark; }
+input[type=date] { width: auto; }
 textarea { resize: vertical; display: block; }
 input[type=checkbox] { accent-color: var(--orca-primary); width: 15px; height: 15px; margin: 0; flex: none; }
 .pick { display: inline-flex; align-items: center; gap: 6px; padding-inline-start: 9px; max-width: 100%; min-width: 0; }

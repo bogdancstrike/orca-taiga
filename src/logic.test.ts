@@ -1,5 +1,5 @@
 import { assert, test } from 'orca/testing'
-import { NO_FILTERS, applyMove, columns, defaultSprint, matcher, neighbours, sprintView } from './board'
+import { NO_FILTERS, applyMove, columns, defaultSprint, matcher, neighbours, repositoryFor, sprintView } from './board'
 import { addBoxes, segments, toggle } from './checklist'
 import { boardItems, item, kanban, scrum, story } from './fixtures'
 import { PROMPT_MAX, contextBlock, filePrompt, fullPrompt, instructionsFor, shortenedPrompt, splitCriteria, workspaceName } from './launch'
@@ -142,4 +142,13 @@ test('the hand-over fits beside a long description', () => {
   assert.ok(prompt.length <= PROMPT_MAX)
   assert.match(prompt, /report\.md/)
   assert.ok(!instructionsFor('', false).includes('report.md'))
+})
+
+test('a repository is remembered or obvious, and never guessed', () => {
+  const [shop, api, acme] = ['shop', 'api', 'Acme'].map((name) => ({ id: name, hostId: 'local', name }))
+  assert.equal(repositoryFor({}, ['i', 'p'], [shop, api], scrum), null)
+  assert.equal(repositoryFor({}, ['i', 'p'], [shop], scrum), 'shop')
+  assert.equal(repositoryFor({}, ['i', 'p'], [shop, api, acme], scrum), 'Acme')
+  assert.equal(repositoryFor({ p: 'shop', i: 'api' }, ['i', 'p'], [shop, api], scrum), 'api')
+  assert.equal(repositoryFor({ p: 'removed' }, ['i', 'p'], [shop, api], scrum), null)
 })

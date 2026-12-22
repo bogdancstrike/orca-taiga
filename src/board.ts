@@ -1,5 +1,5 @@
 // What each view shows, worked out from plain data. No I/O and no components.
-import type { Item, Project, Sprint, SprintContent, Status } from './protocol'
+import type { Item, OrcaProject, Project, Sprint, SprintContent, Status } from './protocol'
 
 export type Filters = {
   text: string
@@ -133,3 +133,14 @@ export function lanes(project: Project, items: Item[], keep: (item: Item) => boo
 
 /** A sensible first choice for a status, by the names teams use. */
 export const statusLike = (statuses: readonly Status[], pattern: RegExp): Status | null => statuses.find((s) => !s.closed && pattern.test(s.name)) ?? null
+
+/**
+ * The repository to work in, or null when the person has to say: an earlier choice that Orca still
+ * has, else the only repository there is, else the one named like the Taiga project.
+ */
+export function repositoryFor(chosen: Record<string, string>, keys: readonly string[], available: readonly OrcaProject[], project: { name: string; slug: string }): string | null {
+  for (const key of keys) if (available.some((p) => p.id === chosen[key])) return chosen[key]
+  if (available.length === 1) return available[0].id
+  const alike = available.filter((p) => [project.name, project.slug].some((name) => name.toLowerCase() === p.name.toLowerCase()))
+  return alike.length === 1 ? alike[0].id : null
+}

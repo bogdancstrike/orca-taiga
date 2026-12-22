@@ -154,10 +154,15 @@ test('an edit made meanwhile in Taiga is not overwritten, and the draft survives
 
 test('start work, the agent finishes, and the result is in Taiga', async () => {
   await page.getByRole('button', { name: 'Start work' }).click()
+  // Two repositories and nothing chosen before: it asks instead of guessing.
+  await page.getByText('Which repository is this for?').waitFor()
+  assert.ok(await page.getByRole('button', { name: 'Create workspace' }).isDisabled())
+  await page.getByLabel('Repository', { exact: true }).last().selectOption({ label: 'acme-shop' })
   assert.equal(await page.getByLabel('Then move to').locator('option:checked').innerText(), 'Ready for test')
   await page.getByRole('button', { name: 'Create workspace' }).click()
   await page.locator('.agent', { hasText: 'Agent working' }).waitFor()
   const [workspace] = preview.workspaces
+  assert.equal(workspace.projectId, 'shop')
   assert.match(workspace.prompt, /report\.md/)
   await preview.finishAgent(workspace, 'Do the thing\n\n- It works')
   // The remote is a folder, not GitHub, so opening a pull request fails and says so.
@@ -178,6 +183,10 @@ test('Back is always in view, Escape works too, and the board stays where it was
   await page.locator('.page').evaluate((p) => (p.scrollTop = 250))
   await card('Dark mode').locator('.title').click()
   await page.getByRole('heading', { name: 'Dark mode' }).waitFor()
+  // Another story of the same project now knows its repository.
+  await page.getByRole('button', { name: /^Start/ }).click()
+  assert.equal(await page.getByLabel('Repository', { exact: true }).last().locator('option:checked').innerText(), 'acme-shop')
+  await page.getByRole('button', { name: 'Cancel' }).click()
   await page.keyboard.press('Escape')
   await card('Dark mode').waitFor()
   assert.ok((await page.locator('.page').evaluate((p) => p.scrollTop)) > 100)

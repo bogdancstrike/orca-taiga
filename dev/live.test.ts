@@ -1,6 +1,6 @@
 // The real worker against the real Taiga from dev/taiga/up.sh. Runs only when asked:
 //   TAIGA_LIVE=1 orca plugin test .
-// It puts back the statuses it changes, but leaves its comments in the demo project.
+// It puts back the statuses it changes and deletes its comments.
 import { assert, mockHost, mountWorker, test } from 'orca/testing'
 import type { Answer, Api } from '../src/protocol'
 import * as main from '../src/worker'
@@ -48,6 +48,9 @@ test('live Taiga: every request the panel makes', async () => {
     await ask('item.update', { ...key, version: moved.version, status: before.status, assignee: before.assignees[0] ?? null })
     const url = `https://github.com/acme/shop/pull/${item.ref}`
     assert.ok((await ask('item.link', { ...key, kind: 'pr', value: url })).links.some((l) => l.value === url))
+    await ask('comment.edit', { ...key, commentId: moved.comments[0].id, text: `${note} edited` })
+    const trimmed = await ask('comment.delete', { ...key, commentId: moved.comments[0].id })
+    assert.ok(!trimmed.comments.some((c) => c.text.startsWith(note)))
   }
   const epic = await ask('item.get', { projectId: acme.id, type: 'epic', id: epics[0].id })
   assert.ok(epic.children.length > 0)

@@ -273,12 +273,14 @@ function StartForm({ item, project }: { item: ItemDetail; project: Project }) {
   return (
     <form class="panel start" onSubmit={(e) => (e.preventDefault(), void state.startWork())}>
       <h3>Start work</h3>
+      {!form.orcaProjectId && <p class="note warn">Which repository is this for? {project.name} has not been linked to one in Orca yet.</p>}
       <div class="pair">
-        <Field label="Repository"><Pick label="Repository" value={form.orcaProjectId} onPick={(orcaProjectId) => state.editStart({ orcaProjectId })} options={form.context.projects.map((p) => ({ value: p.id, label: p.hostId === 'local' ? p.name : `${p.name} (${p.hostId})` }))} /></Field>
+        <Field label="Repository"><Pick label="Repository" value={form.orcaProjectId} onPick={(orcaProjectId) => state.editStart({ orcaProjectId })} options={[...(form.orcaProjectId ? [] : [{ value: '', label: 'Choose a repository…' }]), ...form.context.projects.map((p) => ({ value: p.id, label: p.hostId === 'local' ? p.name : `${p.name} (${p.hostId})` }))]} /></Field>
         <Field label="Base branch"><input placeholder="The project’s default" value={form.baseBranch} maxLength={255} onInput={(e) => state.editStart({ baseBranch: e.currentTarget.value })} /></Field>
         <Field label="Agent"><Pick label="Agent" value={form.agent} options={AGENTS} onPick={(v) => state.editStart({ agent: v })} /></Field>
         {canEdit && <Field label="When it starts, move to"><Pick label="When it starts, move to" value={form.moveTo} options={statuses} onPick={(moveTo) => state.editStart({ moveTo })} /></Field>}
       </div>
+      {form.context.projects.length > 1 && <Toggle label={`Use this repository for everything in ${project.name}`} checked={form.remember} onChange={(remember) => state.editStart({ remember })} />}
       {agent && <Field label="Instructions"><textarea rows={3} maxLength={1500} value={form.instructions} onInput={(e) => state.editStart({ instructions: e.currentTarget.value })} /></Field>}
       {project.canComment[item.type] && <Toggle label="Post the branch to Taiga" checked={form.postBranch} onChange={(postBranch) => state.editStart({ postBranch })} />}
       {agent && local && <Toggle label="When the agent finishes, open a pull request and report to Taiga" checked={form.deliver} onChange={(deliver) => state.editStart({ deliver })} />}

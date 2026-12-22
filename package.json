@@ -9,7 +9,7 @@
     "types": "tsc -p .",
     "taiga": "dev/taiga/up.sh",
     "preview": "node dev/preview.mjs",
-    "test:ui": "node --test dev/ui.test.mjs"
+    "test:ui": "node --test dev/ui.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
