@@ -1,0 +1,85 @@
+# A throwaway Taiga 6 for developing and testing the plugin. NOT for production:
+# the credentials below are public defaults, so every port is bound to loopback.
+name: orca-taiga-dev
+
+x-back-env: &back-env
+  POSTGRES_DB: taiga
+  POSTGRES_USER: taiga
+  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-taiga-dev-only}
+  POSTGRES_HOST: taiga-db
+  TAIGA_SECRET_KEY: ${TAIGA_SECRET_KEY:-taiga-dev-only-secret-key-please-change}
+  TAIGA_SITES_SCHEME: http
+  TAIGA_SITES_DOMAIN: localhost:${TAIGA_PORT:-9000}
+  TAIGA_SUBPATH: ""
+  EMAIL_BACKEND: django.core.mail.backends.console.EmailBackend
+  DEFAULT_FROM_EMAIL: taiga@example.com
+  RABBITMQ_USER: taiga
+  RABBITMQ_PASS: ${RABBITMQ_PASS:-taiga-dev-only}
+  CELERY_ENABLED: "False" # run jobs inline, so no taiga-async container is needed
+  WEBHOOKS_ENABLED: "False"
+  ENABLE_TELEMETRY: "False"
+
+services:
+  taiga-db:
+    image: postgres:12.3
+    environment:
+      POSTGRES_DB: taiga
+      POSTGRES_USER: taiga
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-taiga-dev-only}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U taiga"]
+      interval: 2s
+      timeout: 15s
+      retries: 15
+    volumes: [db:/var/lib/postgresql/data]
+
+  taiga-back:
+    image: taigaio/taiga-back:latest
+    environment: *back-env
+    volumes: [static:/taiga-back/static, media:/taiga-back/media]
+    depends_on:
+      taiga-db: { condition: service_healthy }
+      taiga-events-rabbitmq: { condition: service_healthy }
+
+  taiga-events-rabbitmq:
+    image: rabbitmq:3.8-management-alpine
+    hostname: taiga-events-rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: taiga
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASS:-taiga-dev-only}
+      RABBITMQ_DEFAULT_VHOST: taiga
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 10s
+      retries: 20
+
+  taiga-events:
+    image: taigaio/taiga-events:latest
+    environment:
+      RABBITMQ_USER: taiga
+      RABBITMQ_PASS: ${RABBITMQ_PASS:-taiga-dev-only}
+      TAIGA_SECRET_KEY: ${TAIGA_SECRET_KEY:-taiga-dev-only-secret-key-please-change}
+    depends_on:
+      taiga-events-rabbitmq: { condition: service_healthy }
+
+  taiga-front:
+    image: taigaio/taiga-front:latest
+    environment:
+      TAIGA_URL: http://localhost:${TAIGA_PORT:-9000}
+      TAIGA_WEBSOCKETS_URL: ws://localhost:${TAIGA_PORT:-9000}
+      TAIGA_SUBPATH: ""
+
+  taiga-gateway:
+    image: nginx:1.19-alpine
+    ports: ["127.0.0.1:${TAIGA_PORT:-9000}:80"]
+    volumes:
+      - ./gateway.conf:/etc/nginx/conf.d/default.conf:ro
+      - static:/taiga/static:ro
+      - media:/taiga/media:ro
+    depends_on: [taiga-front, taiga-back, taiga-events]
+
+volumes:
+  db:
+  static:
+  media:
