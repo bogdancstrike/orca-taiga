@@ -5,6 +5,10 @@
 <h1 align="center">Taiga for Orca</h1>
 
 <p align="center">
+  <em>Unofficial community plugin. Not affiliated with Taiga or Orca.</em>
+</p>
+
+<p align="center">
   <strong>Your Taiga boards, sprints, epics and issues in Orca's sidebar. Drag cards, tick criteria, and hand a story to an agent. When it finishes, the pull request is opened and Taiga is updated.</strong>
 </p>
 
@@ -17,7 +21,7 @@
   <img alt="Works with 28 coding agents" src="https://img.shields.io/badge/coding%20agents-28-D97757">
   <img alt="Docker for development" src="https://img.shields.io/badge/Docker-dev%20Taiga-2496ED?logo=docker&logoColor=white">
   <img alt="Tested with Playwright" src="https://img.shields.io/badge/Playwright-UI%20tests-2EAD33">
-  <img alt="Version" src="https://img.shields.io/badge/version-0.2.3-informational">
+  <img alt="Version" src="https://img.shields.io/badge/version-0.2.4-informational">
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-blue"></a>
 </p>
 

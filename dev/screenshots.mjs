@@ -101,10 +101,10 @@ await shot('issues')
 const data = (file) => `data:image/png;base64,${readFileSync(join(root, file)).toString('base64')}`
 await page.setContent(`<style>
   body{margin:0;width:1280px;height:800px;background:#0b2b33;color:#f2fbf9;font-family:Geist,Inter,system-ui,sans-serif;overflow:hidden;position:relative}
-  header{display:flex;align-items:center;gap:26px;padding:56px 64px 0} header img{width:104px;border-radius:24px}
+  header{display:flex;align-items:center;gap:26px;padding:56px 64px 0} header img{width:104px;border-radius:24px} header span{margin-left:auto;align-self:flex-start;padding:8px 16px;border:1px solid #4d8a84;border-radius:99px;font-size:18px;color:#d5f1ec}
   h1{font-size:54px;line-height:1;margin:0 0 12px;letter-spacing:-.02em} p{font-size:24px;margin:0;color:#a9d6ce}
   .shot{position:absolute;left:64px;top:216px;width:1216px;border-radius:14px 0 0 0;border:1px solid #2b5660;box-shadow:0 24px 60px #0008}
-</style><header><img src="${data('assets/icon.png')}"><div><h1>Taiga for Orca</h1><p>Drag a card. Start an agent. Get the pull request.</p></div></header><img class="shot" src="${data('docs/screenshots/kanban.png')}">`)
+</style><header><img src="${data('assets/icon.png')}"><div><h1>Taiga for Orca</h1><p>Drag a card. Start an agent. Get the pull request.</p></div><span>Unofficial community plugin</span></header><img class="shot" src="${data('docs/screenshots/kanban.png')}">`)
 await page.waitForTimeout(200)
 await page.screenshot({ path: join(root, 'assets/cover.png') })
 await browser.close()
