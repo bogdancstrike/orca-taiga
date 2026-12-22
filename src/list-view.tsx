@@ -23,7 +23,7 @@ import {
   update,
   type IconName
 } from 'orca'
-import { NO_FILTERS, columns, groupByStatus, isFiltering, matcher, sprintView, type Filters } from './board'
+import { NO_FILTERS, columns, groupByStatus, isFiltering, matcher, sprintView, type Column, type Filters } from './board'
 import type { Item, Project, Session, ViewId } from './protocol'
 import * as state from './state'
 
@@ -185,16 +185,16 @@ function Kanban({ project, items, keep }: { project: Project; items: Item[]; kee
                 <Text weight="semibold" size="sm" truncate>
                   {c.status.name}
                 </Text>
-                <Badge tone={c.over ? 'danger' : 'neutral'}>{count(c.total, c.limit)}</Badge>
+                <Badge tone={c.over ? 'danger' : 'neutral'}>{count(c)}</Badge>
               </Row>
-              <Cards id={`column-${c.status.id}`} label={c.status.name} items={c.items} project={project} />
+              <Cards id={`column-${c.status.id}`} label={c.status.name} items={c.items} project={project} inColumn />
             </Box>
           ))}
         </Box>
       ) : (
         cols.map((c) => (
-          <Collapsible key={c.status.id} title={`${c.status.name} (${count(c.total, c.limit)})`} description={c.over ? 'Over the WIP limit' : undefined} defaultOpen={!c.status.closed}>
-            <Cards id={`column-${c.status.id}`} label={c.status.name} items={c.items} project={project} />
+          <Collapsible key={c.status.id} title={`${c.status.name} (${count(c)})`} description={c.over ? 'Over the WIP limit' : undefined} defaultOpen={!c.status.closed}>
+            <Cards id={`column-${c.status.id}`} label={c.status.name} items={c.items} project={project} inColumn />
           </Collapsible>
         ))
       )}
@@ -202,7 +202,9 @@ function Kanban({ project, items, keep }: { project: Project; items: Item[]; kee
   )
 }
 
-const count = (total: number, limit: number | null) => (limit === null ? String(total) : `${total} / ${limit}`)
+/** `4 / 3` against a WIP limit, or `2 of 4` while a filter hides some. */
+const count = ({ items, total, limit }: Column) =>
+  (items.length < total ? `${items.length} of ${total}` : String(total)) + (limit === null ? '' : ` / ${limit}`)
 
 function Plain({ project, view, items, keep, filtering }: ContentProps & { items: Item[] }) {
   const visible = items.filter(keep)
@@ -215,7 +217,7 @@ function Plain({ project, view, items, keep, filtering }: ContentProps & { items
     <Stack gap="sm">
       {groupByStatus(project.statuses.issue, visible).map((g) => (
         <Collapsible key={g.status.id} title={`${g.status.name} (${g.items.length})`} defaultOpen={!g.status.closed}>
-          <Cards id={`issues-${g.status.id}`} label={g.status.name} items={g.items} project={project} />
+          <Cards id={`issues-${g.status.id}`} label={g.status.name} items={g.items} project={project} inColumn />
         </Collapsible>
       ))}
     </Stack>
@@ -294,7 +296,8 @@ function More({ id, total }: { id: string; total: number }) {
   )
 }
 
-export function Cards({ id, label, items, project }: { id: string; label: string; items: Item[]; project: Project }) {
+/** `inColumn`: the heading above already names the status. */
+export function Cards({ id, label, items, project, inColumn }: { id: string; label: string; items: Item[]; project: Project; inColumn?: boolean }) {
   if (items.length === 0) {
     return (
       <Text muted size="xs">
@@ -304,16 +307,16 @@ export function Cards({ id, label, items, project }: { id: string; label: string
   }
   return (
     <Stack gap="xs">
-      <List label={label}>{items.slice(0, limitOf(id)).map((item) => card(item, project))}</List>
+      <List label={label}>{items.slice(0, limitOf(id)).map((item) => card(item, project, inColumn))}</List>
       <More id={id} total={items.length} />
     </Stack>
   )
 }
 
-const TYPE_ICON: Record<Item['type'], IconName> = { epic: 'zap', userstory: 'book', task: 'check', issue: 'bug' }
+const TYPE_ICON: Record<Item['type'], IconName> = { epic: 'zap', userstory: 'book', task: 'file-text', issue: 'bug' }
 
 /** A function, not a component: a List accepts ListItem children only. */
-export function card(item: Item, project: Project) {
+export function card(item: Item, project: Project, inColumn = false) {
   const status = project.statuses[item.type].find((s) => s.id === item.status)
   const priority = item.type === 'issue' ? project.priorities.find((p) => p.id === item.priority) : undefined
   return (
@@ -321,18 +324,13 @@ export function card(item: Item, project: Project) {
       key={`${item.type}-${item.id}`}
       icon={TYPE_ICON[item.type]}
       title={`#${item.ref} ${item.subject}`}
-      description={item.assigneeName ?? 'Unassigned'}
+      description={[item.assigneeName ?? 'Unassigned', ...item.tags].join(' · ')}
       onPress={() => state.openItem(item)}
     >
       <Row gap="xs" wrap>
-        {status && <Badge tone={item.closed ? 'success' : 'neutral'}>{status.name}</Badge>}
+        {status && !inColumn && <Badge tone={item.closed ? 'success' : 'neutral'}>{status.name}</Badge>}
         {item.blocked && <Badge tone="danger">Blocked</Badge>}
         {priority && <Badge tone={/high|urgent|critical/i.test(priority.name) ? 'danger' : 'neutral'}>{priority.name}</Badge>}
-        {item.tags.slice(0, 3).map((tag) => (
-          <Badge key={tag} tone="accent">
-            {tag}
-          </Badge>
-        ))}
       </Row>
     </ListItem>
   )
