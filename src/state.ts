@@ -1,6 +1,7 @@
 // The panel's state and everything that changes it. Components only read atoms and call these.
-import { atom, plugin, read, set, update } from 'orca'
-import { NO_FILTERS, applyMove, defaultSprint, statusLike, type Filters } from './board'
+import { atom, plugin, read, set, update } from './ui/store'
+import { NO_FILTERS, applyMove, defaultSprint, statusLike, type Filters, type Move, type Place } from './board'
+import { toggle } from './checklist'
 import { DEFAULT_INSTRUCTIONS } from './launch'
 import type { Api, Item, ItemChange, ItemDetail, ItemKey, ItemList, ItemType, Project, ProjectRef, Run, Session, SprintContent, ViewId, WorkContext } from './protocol'
 
@@ -43,7 +44,8 @@ export const projectId = atom<number | null>('projectId', null, { persist: 'plug
 export const view = atom<ViewId>('view', 'kanban', { persist: 'plugin' })
 export const filters = atom<Filters>('filters', NO_FILTERS, { persist: 'plugin' })
 export const layout = atom<'board' | 'list'>('layout', 'board', { persist: 'plugin' })
-export const lane = atom<number | null>(null)
+/** The item the focused workspace was started for. */
+export const here = atom<Api['work.here']['output']>(null)
 export const sprintId = atom<number | null>(null)
 export const list = atom<ItemList | null>(null)
 export const sprint = atom<SprintContent | null>(null)
@@ -76,7 +78,7 @@ class RequestError extends Error {
 }
 
 async function ask<K extends keyof Api>(name: K, input: Api[K]['input'], timeoutMs = 60_000): Promise<Api[K]['output']> {
-  const answer = (await plugin.request(name as string, input as never, { timeoutMs })) as unknown as
+  const answer = (await plugin().request(name as string, input as never, { timeoutMs })) as unknown as
     | { ok: true; value: Api[K]['output'] }
     | { ok: false; code: string; message: string }
   if (answer.ok) return answer.value
@@ -117,7 +119,7 @@ export async function restore(): Promise<void> {
     const answer = await ask('session.get', null)
     set(address, answer.lastAddress)
     set(session, answer.session)
-    if (answer.session) await loadProjects()
+    if (answer.session) await Promise.all([loadProjects(), loadHere()])
   } catch (error) {
     if (read(session) === undefined) set(session, null)
     report(error, () => void restore())
@@ -164,7 +166,6 @@ async function loadProject(id: number): Promise<void> {
     if (ticket !== listLoad) return
     set(project, next)
     if (!next.views.includes(read(view)) && next.views[0]) set(view, next.views[0])
-    if (!next.swimlanes.some((l) => l.id === read(lane))) set(lane, null)
     if (!next.sprints.some((s) => s.id === read(sprintId))) set(sprintId, defaultSprint(next.sprints, today())?.id ?? null)
     await loadView()
   } catch (error) {
@@ -209,6 +210,18 @@ async function loadView(): Promise<void> {
   }
 }
 
+export async function loadHere(): Promise<void> {
+  set(here, read(session) ? await ask('work.here', null).catch(() => null) : null)
+}
+
+/** Opens the focused workspace's item, in whichever project it is. */
+export function openHere(): void {
+  const item = read(here)
+  if (!item) return
+  if (item.projectId !== read(projectId)) chooseProject(item.projectId)
+  openItem(item)
+}
+
 async function loadRuns(id: number): Promise<void> {
   // Only badges depend on it, so a failure is not worth a message.
   const found = await ask('work.runs', { projectId: id }).catch(() => null)
@@ -218,6 +231,7 @@ async function loadRuns(id: number): Promise<void> {
 /** The worker says an agent's state changed. */
 export function runChanged(run: Run): void {
   update(runs, (all) => ({ ...all, [`${run.type}:${run.id}`]: run }))
+  void loadHere()
   const item = read(detail)
   if (!item || item.type !== run.type || item.id !== run.id) return
   // Shown at once; a finished delivery also left a comment and maybe a new status.
@@ -226,11 +240,11 @@ export function runChanged(run: Run): void {
 }
 
 /** Moves a card right away and puts it back if Taiga refuses. */
-export async function moveCard(item: Item, change: Pick<ItemChange, 'status' | 'swimlane' | 'sprint'>): Promise<void> {
+export async function moveCard(item: Item, change: Move, spot?: Place): Promise<void> {
   const current = read(project)
   if (!current) return
   const statuses = current.statuses[item.type]
-  const place = (items: Item[]) => (items.some((i) => i.id === item.id) ? applyMove(items, item, statuses, change) : items)
+  const place = (items: Item[]) => (items.some((i) => i.id === item.id) ? applyMove(items, item, statuses, change, spot) : items)
   // In a sprint or a story the order means something else, so the card stays where it is.
   const inPlace = (items: Item[]) => items.map((i) => (i.type === item.type && i.id === item.id ? applyMove([], i, statuses, change)[0] : i))
   set(notice, null)
@@ -238,7 +252,9 @@ export async function moveCard(item: Item, change: Pick<ItemChange, 'status' | '
   update(sprint, (c) => c && { ...c, stories: inPlace(c.stories), tasks: inPlace(c.tasks), issues: inPlace(c.issues) })
   update(detail, (d) => d && { ...d, children: inPlace(d.children) })
   try {
-    await ask('item.move', { projectId: current.id, type: item.type, id: item.id, ...change })
+    if (spot) {
+      await ask('item.drop', { projectId: current.id, id: item.id, status: change.status ?? item.status, swimlane: change.swimlane === undefined ? item.swimlane : change.swimlane, ...spot })
+    } else await ask('item.move', { projectId: current.id, type: item.type, id: item.id, ...change })
     // Taiga closes a story when its last task closes, and the other way round.
     if (item.type === 'task') await (read(detail) ? loadItem(read(detail) as ItemDetail) : loadView())
   } catch (error) {
@@ -249,7 +265,7 @@ export async function moveCard(item: Item, change: Pick<ItemChange, 'status' | '
 }
 
 export const openNew = (type: NewForm['type'], fields: Partial<NewForm> = {}) =>
-  set(newItem, { type, subject: '', description: '', status: null, swimlane: read(lane), mine: false, ...fields })
+  set(newItem, { type, subject: '', description: '', status: null, swimlane: null, mine: false, ...fields })
 
 export const editNew = (fields: Partial<NewForm>) => update(newItem, (form) => form && { ...form, ...fields })
 
@@ -299,11 +315,17 @@ export const refresh = () =>
 
 const keyOf = (item: { type: ItemType; id: number }): ItemKey => ({ projectId: read(projectId) as number, type: item.type, id: item.id })
 
+/** An agent can finish while an item loads, so the answer may hold an older state than the one shown. */
+function withNewestRun(item: ItemDetail): ItemDetail {
+  const known = read(runs)[`${item.type}:${item.id}`]
+  return known && known.updatedAt > (item.run?.updatedAt ?? 0) ? { ...item, run: known } : item
+}
+
 async function loadItem(item: { type: ItemType; id: number }): Promise<void> {
   const ticket = ++itemLoad
   try {
     const next = await ask('item.get', keyOf(item))
-    if (ticket === itemLoad) set(detail, next)
+    if (ticket === itemLoad) set(detail, withNewestRun(next))
   } catch (error) {
     if (ticket === itemLoad) report(error, () => void loadItem(item))
   }
@@ -349,7 +371,7 @@ const rewrite = (request: (item: ItemDetail) => Promise<ItemDetail>, done?: () =
     async () => {
       const next = await request(item)
       if (isOpen(item)) {
-        set(detail, next)
+        set(detail, withNewestRun(next))
         done?.()
       }
     },
@@ -377,7 +399,30 @@ export const saveComment = () => {
 export const deleteComment = (commentId: string) =>
   rewrite((item) => ask('comment.delete', { ...keyOf(item), commentId }), () => set(doomedComment, null))
 
-export const check = (line: number, raw: string, checked: boolean) => rewrite((item) => ask('item.check', { ...keyOf(item), line, raw, checked }))
+let ticks: Promise<void> = Promise.resolve()
+let waiting = 0
+
+/** Shows the tick at once and saves in the background, one after the other, so several can be ticked quickly. */
+export function check(line: number, raw: string, checked: boolean): Promise<void> {
+  const item = read(detail)
+  const description = item && toggle(item.description, line, raw, checked)
+  if (!item || description === null) return Promise.resolve()
+  set(detail, { ...item, description })
+  waiting++
+  ticks = ticks.then(async () => {
+    try {
+      const next = await ask('item.check', { ...keyOf(item), line, raw, checked })
+      // While more ticks wait, this answer does not have them yet.
+      if (waiting === 1 && isOpen(item)) set(detail, withNewestRun(next))
+    } catch (error) {
+      report(error)
+      if (isOpen(item)) await loadItem(item)
+    } finally {
+      waiting--
+    }
+  })
+  return ticks
+}
 
 export const openEdit = (item: ItemDetail) =>
   set(edit, { subject: item.subject, description: item.description, tags: item.tags.join(', '), blocked: item.blocked, blockedNote: item.blockedNote })

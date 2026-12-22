@@ -103,11 +103,32 @@ export function neighbours(statuses: readonly Status[], item: Item): { previous:
   }
 }
 
-/** A card after a move, before Taiga has answered. Taiga puts a moved card last in its new column. */
-export function applyMove(items: Item[], moved: Item, statuses: readonly Status[], change: { status?: number; swimlane?: number | null; sprint?: number | null }): Item[] {
+export type Move = { status?: number; swimlane?: number | null; sprint?: number | null }
+export type Place = { before: number | null; after: number | null }
+
+/** The board after a move, before Taiga has answered. Without a place the card goes last, as Taiga puts it. */
+export function applyMove(items: Item[], moved: Item, statuses: readonly Status[], change: Move, place?: Place): Item[] {
   const closed = statuses.find((s) => s.id === change.status)?.closed ?? moved.closed
   const next = { ...moved, ...change, closed }
-  return [...items.filter((i) => i.id !== moved.id), next]
+  const rest = items.filter((i) => i.id !== moved.id)
+  const anchor = place?.before ?? place?.after ?? null
+  const at = rest.findIndex((i) => i.id === anchor)
+  if (at < 0) return [...rest, next]
+  const index = place?.before != null ? at : at + 1
+  return [...rest.slice(0, index), next, ...rest.slice(index)]
+}
+
+export type Lane = { id: number | null; name: string; columns: Column[] }
+
+/** The board's rows. One without a name when the project has no swimlanes. */
+export function lanes(project: Project, items: Item[], keep: (item: Item) => boolean): Lane[] {
+  if (project.swimlanes.length === 0) return [{ id: null, name: '', columns: columns(project, items, keep, null) }]
+  const rows: Lane[] = project.swimlanes.map((lane) => ({ id: lane.id, name: lane.name, columns: columns(project, items, keep, lane.id) }))
+  const known = new Set(project.swimlanes.map((lane) => lane.id))
+  const stray = items.filter((i) => i.swimlane === null || !known.has(i.swimlane))
+  if (stray.length === 0) return rows
+  const limitless = columns(project, stray, keep, null).map((column) => ({ ...column, limit: null, over: false }))
+  return [{ id: null, name: 'No swimlane', columns: limitless }, ...rows]
 }
 
 /** A sensible first choice for a status, by the names teams use. */

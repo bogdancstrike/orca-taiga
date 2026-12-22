@@ -9,10 +9,10 @@ import { createDelivery } from './delivery'
 import { findPullRequest } from './git'
 import { PROMPT_MAX, contextBlock, filePrompt, fullPrompt, instructionsFor, shortenedPrompt, workspaceName } from './launch'
 import { isBranchName, isLinkComment, isPrUrl, linkComment, readLinks } from './links'
-import type { Answer, Api, ItemChange, ItemDetail, ItemKey, ItemList, ItemType, Session, StartInput, StartResult, WorkContext } from './protocol'
+import type { Answer, Api, Item, ItemChange, ItemDetail, ItemKey, ItemList, ItemType, Session, StartInput, StartResult, WorkContext } from './protocol'
 import { TaigaClient, login, type Json, type TokenStore } from './taiga/client'
 import { TaigaError } from './taiga/errors'
-import { ENDPOINT, mapComments, mapItem, mapProject, mapProjectRef } from './taiga/map'
+import { ENDPOINT, mapComments, mapExtras, mapItem, mapProject, mapProjectRef } from './taiga/map'
 import { parseAddress } from './taiga/url'
 
 type StoredSession = Session & { api: string }
@@ -116,25 +116,25 @@ export default function activate(orca: OrcaWorkerApi): void {
     return mapProject(raw, lanes.rows, sprints.rows)
   })
 
-  async function items(type: ItemType, query: string): Promise<ItemList> {
+  async function items(type: ItemType, query: string, max?: number): Promise<ItemList> {
     const { taiga } = await connect()
     const { rows, truncated } = await taiga.list(`/${ENDPOINT[type].rest}?${query}`)
-    return { items: rows.map((row) => mapItem(type, row)), truncated }
+    return fit(rows.map((row) => mapItem(type, row)), truncated, max)
   }
 
   handle('view.list', ({ projectId, view }) => {
     const project = `project=${projectId}`
-    if (view === 'kanban') return items('userstory', `${project}&status__is_archived=false&order_by=kanban_order`)
-    if (view === 'backlog') return items('userstory', `${project}&milestone=null&order_by=backlog_order`)
+    if (view === 'kanban') return items('userstory', `${project}&status__is_archived=false&include_tasks=true&order_by=kanban_order`)
+    if (view === 'backlog') return items('userstory', `${project}&milestone=null&include_tasks=true&order_by=backlog_order`)
     return items(view === 'issues' ? 'issue' : 'epic', project)
   })
 
   handle('view.sprint', async ({ projectId, sprintId }) => {
     const query = `project=${projectId}&milestone=${sprintId}`
     const [stories, tasks, issues] = await Promise.all([
-      items('userstory', `${query}&order_by=sprint_order`),
-      items('task', query),
-      items('issue', query)
+      items('userstory', `${query}&include_tasks=true&order_by=sprint_order`, 300_000),
+      items('task', query, 300_000),
+      items('issue', query, 300_000)
     ])
     return {
       stories: stories.items,
@@ -154,9 +154,9 @@ export default function activate(orca: OrcaWorkerApi): void {
       taiga.get(`/${at.rest}/${id}`),
       taiga.get(`/history/${at.history}/${id}?type=comment`),
       type === 'userstory'
-        ? items('task', `project=${projectId}&user_story=${id}`)
+        ? items('task', `project=${projectId}&user_story=${id}`, 300_000)
         : type === 'epic'
-          ? items('userstory', `project=${projectId}&epic=${id}`)
+          ? items('userstory', `project=${projectId}&epic=${id}&include_tasks=true`, 300_000)
           : none,
       orca.storage.get(workspaceKey(me, { type, id })) as Promise<SavedWorkspace | null>,
       delivery.find(type, id)
@@ -168,6 +168,7 @@ export default function activate(orca: OrcaWorkerApi): void {
       version: raw.version,
       description: raw.description ?? '',
       url: `${me.address}/project/${raw.project_extra_info.slug}/${at.web}/${raw.ref}`,
+      ...mapExtras(raw, me.address),
       sprintName: raw.milestone_name ?? null,
       blockedNote: raw.blocked_note ?? '',
       children: children.items,
@@ -186,12 +187,15 @@ export default function activate(orca: OrcaWorkerApi): void {
   const pathOf = ({ type, id }: Pick<ItemKey, 'type' | 'id'>) => `/${ENDPOINT[type].rest}/${id}`
 
   async function fieldsOf(key: ItemKey, change: ItemChange): Promise<Record<string, unknown>> {
-    const { status, assignee, comment, subject, description, tags, swimlane, sprint, priority, blocked, blockedNote } = change
+    const { status, assignee, comment, subject, description, tags, swimlane, sprint, priority, severity, kind, due, blocked, blockedNote } = change
     if (subject !== undefined && !subject.trim()) throw new TaigaError('rejected', 'the title is empty')
     const fields: Record<string, unknown> = {
       status,
       swimlane,
       priority,
+      severity,
+      type: kind,
+      due_date: due,
       description,
       milestone: sprint,
       subject: subject?.trim(),
@@ -231,6 +235,18 @@ export default function activate(orca: OrcaWorkerApi): void {
   handle('item.move', async ({ projectId, type, id, status, swimlane, sprint }) =>
     mapItem(type, await patchNow({ projectId, type, id }, { status, swimlane, sprint }))
   )
+
+  handle('item.drop', async ({ projectId, id, status, swimlane, before, after }) => {
+    const { taiga } = await connect()
+    await taiga.post('/userstories/bulk_update_kanban_order', {
+      project_id: projectId,
+      status_id: status,
+      ...(swimlane !== null && { swimlane_id: swimlane }),
+      ...(before !== null ? { before_userstory_id: before } : after !== null ? { after_userstory_id: after } : {}),
+      bulk_userstories: [id]
+    })
+    return null
+  })
 
   handle('item.create', async ({ projectId, type, subject, description, assignee, status, sprint, swimlane, story }) => {
     if (!subject.trim()) throw new TaigaError('rejected', 'the title is empty')
@@ -432,6 +448,11 @@ export default function activate(orca: OrcaWorkerApi): void {
     return { workspaceId, branch, warnings }
   })
 
+  handle('work.here', async () => {
+    const focused = await orca.host.call('workspace.readContext')
+    return focused?.workspaceId ? delivery.itemOf(focused.workspaceId) : null
+  })
+
   handle('work.runs', ({ projectId }) => delivery.list(projectId))
 
   handle('work.deliver', async ({ workspaceId, allowDirty, withoutPr }) => {
@@ -444,6 +465,13 @@ export default function activate(orca: OrcaWorkerApi): void {
     await orca.host.call('workspace.open', { workspaceId })
     return null
   })
+}
+
+/** Orca refuses an answer over 1 MiB, so an unusually wordy list is cut like a long one. */
+function fit(items: Item[], truncated: boolean, max = 900_000): ItemList {
+  let kept = items
+  while (kept.length > 1 && Buffer.byteLength(JSON.stringify(kept)) > max) kept = kept.slice(0, Math.floor(kept.length * 0.8))
+  return { items: kept, truncated: truncated || kept.length < items.length }
 }
 
 const agentFailed = (error: Error): string => `The workspace was created, but the agent did not start: ${error.message}`

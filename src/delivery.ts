@@ -195,8 +195,14 @@ export function createDelivery(orca: OrcaWorkerApi, taiga: Taiga) {
 
   const find = async (type: ItemType, id: number): Promise<Run | null> => (await list()).find((run) => run.type === type && run.id === id) ?? null
 
+  async function itemOf(workspaceId: string): Promise<(ItemKey & { ref: number; subject: string }) | null> {
+    const me = await taiga.account()
+    const run = (await load())[workspaceId]
+    return run && run.api === me.api && run.userId === me.userId ? { ...run.key, ref: run.ref, subject: run.subject } : null
+  }
+
   /** The workspace exists but its agent did not start. */
   const agentDied = (workspaceId: string, message: string) => patch(workspaceId, { state: 'stopped', message })
 
-  return { begin, agentDied, onAgentEvent, deliver, list, find }
+  return { begin, itemOf, agentDied, onAgentEvent, deliver, list, find }
 }

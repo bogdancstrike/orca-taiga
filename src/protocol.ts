@@ -6,9 +6,9 @@ export type ViewId = 'kanban' | 'sprint' | 'backlog' | 'issues' | 'epics'
 export type Session = { address: string; userId: number; username: string; fullName: string }
 
 export type ProjectRef = { id: number; name: string; slug: string }
-export type Status = { id: number; name: string; closed: boolean; wipLimit: number | null }
-export type Named = { id: number; name: string }
-export type Member = { id: number; name: string; username: string }
+export type Status = { id: number; name: string; closed: boolean; color: string; wipLimit: number | null }
+export type Named = { id: number; name: string; color: string }
+export type Member = { id: number; name: string; username: string; color: string }
 export type Swimlane = { id: number; name: string; wipLimits: { status: number; limit: number }[] }
 export type Sprint = { id: number; name: string; start: string; finish: string; closed: boolean }
 
@@ -16,6 +16,8 @@ export type Project = ProjectRef & {
   views: ViewId[]
   statuses: Record<ItemType, Status[]>
   priorities: Named[]
+  severities: Named[]
+  issueTypes: Named[]
   members: Member[]
   swimlanes: Swimlane[]
   sprints: Sprint[]
@@ -45,6 +47,15 @@ export type Item = {
   /** The story a task belongs to. */
   story: number | null
   storyRef: number | null
+  /** The tasks of a story. */
+  tasks: { done: number; total: number } | null
+  points: number | null
+  commentCount: number
+  /** `2026-12-31` */
+  due: string | null
+  severity: number | null
+  kind: number | null
+  epics: { ref: number; subject: string; color: string }[]
 }
 
 export type ItemList = { items: Item[]; truncated: boolean }
@@ -74,6 +85,12 @@ export type ItemDetail = Item & {
   description: string
   url: string
   sprintName: string | null
+  owner: string | null
+  ownerId: number | null
+  createdAt: number
+  modifiedAt: number
+  watchers: number[]
+  attachments: { name: string; url: string; size: number }[]
   blockedNote: string
   /** Tasks of a story, or stories of an epic. */
   children: Item[]
@@ -127,6 +144,9 @@ export type ItemChange = {
   swimlane?: number | null
   sprint?: number | null
   priority?: number
+  severity?: number
+  kind?: number
+  due?: string | null
   blocked?: boolean
   blockedNote?: string
 }
@@ -159,6 +179,8 @@ export interface Api {
   'item.update': { input: ItemKey & { version: number } & ItemChange; output: ItemDetail }
   /** A quick change from a list, where no version is known. */
   'item.move': { input: ItemKey & Pick<ItemChange, 'status' | 'swimlane' | 'sprint'>; output: Item }
+  /** A card dropped on the board, right before or after another one, or last in its cell. */
+  'item.drop': { input: { projectId: number; id: number; status: number; swimlane: number | null; before: number | null; after: number | null }; output: null }
   'item.create': { input: NewItem; output: Item }
   /** Ticks one checkbox of the description. `raw` is that line's text. */
   'item.check': { input: ItemKey & { line: number; raw: string; checked: boolean }; output: ItemDetail }
@@ -168,6 +190,8 @@ export interface Api {
   'item.findPr': { input: ItemKey; output: { url: string | null } }
   'work.context': { input: null; output: WorkContext }
   'work.start': { input: StartInput; output: StartResult }
+  /** The item the focused workspace was started for. */
+  'work.here': { input: null; output: (ItemKey & { ref: number; subject: string }) | null }
   'work.runs': { input: { projectId: number }; output: Run[] }
   /** Pushes, opens the pull request and reports now. The outcome arrives as `work.changed`. */
   'work.deliver': { input: { workspaceId: string; allowDirty: boolean; withoutPr: boolean }; output: null }
@@ -183,10 +207,6 @@ export interface Events {
 
 type Wire = { [K in keyof Api]: { input: Api[K]['input']; output: Answer<Api[K]['output']> } }
 
-declare module 'orca' {
-  interface PluginRequests extends Wire {}
-  interface PluginPanelEvents extends Events {}
-}
 declare module 'orca/host' {
   interface PluginRequests extends Wire {}
   interface PluginPanelEvents extends Events {}

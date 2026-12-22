@@ -1,7 +1,7 @@
 // Sample data for tests and `orca plugin check`. Never loaded by Orca.
-import type { Api, Item, ItemDetail, ItemType, Project } from './protocol'
+import type { Item, ItemDetail, ItemType, Project } from './protocol'
 
-const status = (id: number, name: string, closed = false) => ({ id, name, closed, wipLimit: null })
+const status = (id: number, name: string, closed = false) => ({ id, name, closed, color: '#70728F', wipLimit: null })
 const all = <T>(value: T) => ({ epic: value, userstory: value, task: value, issue: value })
 
 export const item = (id: number, fields: Partial<Item> = {}): Item => ({
@@ -20,6 +20,13 @@ export const item = (id: number, fields: Partial<Item> = {}): Item => ({
   sprint: null,
   story: null,
   storyRef: null,
+  tasks: null,
+  points: null,
+  commentCount: 0,
+  due: null,
+  severity: null,
+  kind: null,
+  epics: [],
   ...fields
 })
 
@@ -30,12 +37,14 @@ export const scrum: Project = {
   views: ['sprint', 'backlog', 'issues', 'epics'],
   statuses: all([status(1, 'New'), status(2, 'In progress'), status(3, 'Done', true)]),
   priorities: [
-    { id: 1, name: 'Low' },
-    { id: 2, name: 'High' }
+    { id: 1, name: 'Low', color: '#A9AABC' },
+    { id: 2, name: 'High', color: '#E44057' }
   ],
+  severities: [],
+  issueTypes: [],
   members: [
-    { id: 5, name: 'Ada Admin', username: 'admin' },
-    { id: 6, name: 'Bo Dev', username: 'bo' }
+    { id: 5, name: 'Ada Admin', username: 'admin', color: '#cf9c28' },
+    { id: 6, name: 'Bo Dev', username: 'bo', color: '#4c9c28' }
   ],
   swimlanes: [],
   sprints: [
@@ -76,6 +85,12 @@ export const story: ItemDetail = {
   url: 'http://localhost:9000/project/acme/us/10',
   sprint: 2,
   sprintName: 'Sprint 2',
+  owner: 'Bo Dev',
+  ownerId: 6,
+  createdAt: 1_700_000_000_000,
+  modifiedAt: 1_700_000_100_000,
+  watchers: [],
+  attachments: [],
   blockedNote: '',
   children: [item(11, { type: 'task', subject: 'Tokenise cards', story: 10, storyRef: 10 })],
   parent: { type: 'epic', id: 20, ref: 20, subject: 'Payments' },
@@ -83,39 +98,4 @@ export const story: ItemDetail = {
   links: [{ kind: 'branch', value: 'tg-10-checkout' }],
   workspace: null,
   run: null
-}
-
-const ok = <T>(value: T) => ({ ok: true as const, value })
-type Fakes = { [K in keyof Api]?: (input: Api[K]['input']) => Api[K]['output'] }
-
-/** Stands in for the worker. Pass overrides to change or record an answer. */
-export function fakeWorker(overrides: Fakes = {}) {
-  const fakes: Fakes = {
-    'session.get': () => ({ session: { address: 'http://localhost:9000', userId: 5, username: 'admin', fullName: 'Ada Admin' }, lastAddress: 'http://localhost:9000' }),
-    'session.logout': () => null,
-    'projects.list': () => [scrum, kanban].map(({ id, name, slug }) => ({ id, name, slug })),
-    'project.get': ({ projectId }) => (projectId === 1 ? scrum : kanban),
-    'view.list': ({ view }) => ({
-      truncated: false,
-      items:
-        view === 'issues'
-          ? [item(30, { type: 'issue', subject: 'Rounding bug', priority: 2 }), item(31, { type: 'issue', subject: 'Broken image', priority: 1 })]
-          : view === 'epics'
-            ? [item(20, { type: 'epic', subject: 'Payments' })]
-            : view === 'backlog'
-              ? [item(12, { subject: 'Wish lists' })]
-              : boardItems
-    }),
-    'view.sprint': () => ({
-      stories: [item(10, { subject: story.subject, status: 2, assignees: [5], assigneeName: 'Ada Admin' })],
-      tasks: [...story.children, item(13, { type: 'task', subject: 'Rotate certificates' })],
-      issues: [],
-      truncated: false
-    }),
-    'item.get': ({ type }: { type: ItemType }) => ({ ...story, type }),
-    'work.runs': () => [],
-    'work.context': () => ({ projects: [{ id: 'p1', hostId: 'local', name: 'shop' }], currentProjectId: 'p1', currentBranch: 'main' }),
-    ...overrides
-  }
-  return Object.fromEntries(Object.entries(fakes).map(([name, run]) => [name, (input: never) => ok((run as (i: never) => unknown)(input))])) as never
 }

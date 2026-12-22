@@ -192,4 +192,33 @@ async function demo() {
   console.log(`DEMO: ${stories.length} stories, 2 swimlanes`)
 }
 
-await Promise.all([acme(), demo()])
+
+/** Two teammates take the unassigned work, and some stories get a due date and an estimate. Runs once. */
+async function team(name) {
+  const { id } = (await api('GET', `/projects?member=${me}`)).find((p) => p.name === name)
+  const p = await api('GET', `/projects/${id}`)
+  const [bo, chen] = ['bo', 'chen'].map((username) => p.members.find((m) => m.username === username).id)
+  const stories = await api('GET', `/userstories?project=${id}`)
+  if (stories.some((s) => s.assigned_to === bo)) return
+  const people = [bo, chen, null]
+  let turn = 0
+  for (const rest of ['userstories', 'tasks', 'issues']) {
+    for (const item of (await api('GET', `/${rest}?project=${id}`)).sort((a, b) => a.ref - b.ref)) {
+      const change = {}
+      if (item.assigned_to === null) change.assigned_to = people[turn++ % 3]
+      if (rest === 'userstories') {
+        if (change.assigned_to) change.assigned_users = [change.assigned_to]
+        if (item.ref % 3 === 0 && !item.is_closed) change.due_date = day(item.ref % 2 ? 4 : -1)
+        const value = [1, 2, 3, 5, 8][item.ref % 5]
+        const points = p.points.find((x) => x.value === value)
+        const role = p.roles.find((r) => r.computable)
+        if (points && role) change.points = { ...item.points, [role.id]: points.id }
+      }
+      if (Object.values(change).some((v) => v !== null)) await api('PATCH', `/${rest}/${item.id}`, { version: item.version, ...change })
+    }
+  }
+  console.log(`${name}: Bo and Chen took some work`)
+}
+// up.sh runs this file twice: people can only join projects that exist.
+if (process.argv[2] === 'team') await Promise.all([team('ACME'), team('DEMO')])
+else await Promise.all([acme(), demo()])
