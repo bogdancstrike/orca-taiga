@@ -17,7 +17,7 @@
   <img alt="Claude Code" src="https://img.shields.io/badge/Claude%20Code-hand--off-D97757?logo=anthropic&logoColor=white">
   <img alt="Docker for development" src="https://img.shields.io/badge/Docker-dev%20Taiga-2496ED?logo=docker&logoColor=white">
   <img alt="Tested with Playwright" src="https://img.shields.io/badge/Playwright-UI%20tests-2EAD33">
-  <img alt="Version" src="https://img.shields.io/badge/version-0.2.0-informational">
+  <img alt="Version" src="https://img.shields.io/badge/version-0.2.1-informational">
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-blue"></a>
 </p>
 
