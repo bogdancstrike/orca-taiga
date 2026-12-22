@@ -17,6 +17,7 @@ export const item = (id: number, fields: Partial<Item> = {}): Item => ({
   blocked: false,
   priority: null,
   swimlane: null,
+  sprint: null,
   story: null,
   storyRef: null,
   ...fields
@@ -43,7 +44,9 @@ export const scrum: Project = {
     { id: 1, name: 'Sprint 1', start: '1999-01-01', finish: '1999-01-14', closed: true }
   ],
   canEdit: all(true),
-  canComment: all(true)
+  canComment: all(true),
+  canCreate: all(true),
+  isAdmin: false
 }
 
 export const kanban: Project = {
@@ -71,12 +74,15 @@ export const story: ItemDetail = {
   version: 4,
   description: 'As a shopper I want to pay faster.\n\n## Acceptance criteria\n\n- Cards are tokenised\n- Works on mobile',
   url: 'http://localhost:9000/project/acme/us/10',
+  sprint: 2,
   sprintName: 'Sprint 2',
+  blockedNote: '',
   children: [item(11, { type: 'task', subject: 'Tokenise cards', story: 10, storyRef: 10 })],
   parent: { type: 'epic', id: 20, ref: 20, subject: 'Payments' },
-  comments: [{ id: 'c1', author: 'Bo Dev', at: 1_700_000_000_000, text: 'Ready to start.' }],
+  comments: [{ id: 'c1', author: 'Bo Dev', authorId: 6, at: 1_700_000_000_000, text: 'Ready to start.' }],
   links: [{ kind: 'branch', value: 'tg-10-checkout' }],
-  workspace: null
+  workspace: null,
+  run: null
 }
 
 const ok = <T>(value: T) => ({ ok: true as const, value })
@@ -107,6 +113,7 @@ export function fakeWorker(overrides: Fakes = {}) {
       truncated: false
     }),
     'item.get': ({ type }: { type: ItemType }) => ({ ...story, type }),
+    'work.runs': () => [],
     'work.context': () => ({ projects: [{ id: 'p1', hostId: 'local', name: 'shop' }], currentProjectId: 'p1', currentBranch: 'main' }),
     ...overrides
   }

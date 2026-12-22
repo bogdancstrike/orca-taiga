@@ -2,9 +2,12 @@
   "manifestVersion": 2,
   "id": "taiga",
   "name": "Taiga",
-  "version": "0.1.0",
-  "description": "Your Taiga boards, sprints, epics and issues in Orca's sidebar. Start Claude Code on a story in its own worktree.",
-  "author": { "name": "bogdancstrike", "url": "https://github.com/bogdancstrike" },
+  "version": "0.2.0",
+  "description": "Your Taiga boards, sprints, epics and issues in Orca's sidebar. Start Claude Code on a story; when it finishes, the pull request is opened and Taiga updated.",
+  "author": {
+    "name": "bogdancstrike",
+    "url": "https://github.com/bogdancstrike"
+  },
   "repository": "https://github.com/bogdancstrike/orca-taiga",
   "homepage": "https://github.com/bogdancstrike/orca-taiga",
   "license": "MIT",
@@ -18,10 +21,15 @@
       {
         "id": "taiga",
         "title": "Taiga",
-        "icon": { "path": "M4 4h4v16H4z M10 4h4v10h-4z M16 4h4v13h-4z" },
+        "icon": {
+          "path": "M4 4h4v16H4z M10 4h4v10h-4z M16 4h4v13h-4z"
+        },
         "entry": "src/panel.tsx",
         "ui": "components"
       }
+    ],
+    "events": [
+      { "on": "agent.status.changed" }
     ]
   },
   "capabilities": [
@@ -30,6 +38,8 @@
     { "kind": "workspace:read" },
     { "kind": "workspace:write" },
     { "kind": "workspace:create" },
-    { "kind": "agent:launch" }
+    { "kind": "agent:launch" },
+    { "kind": "agent:read" },
+    { "kind": "notifications:show" }
   ]
 }

@@ -4,6 +4,7 @@ import {
   Box,
   Button,
   Callout,
+  Card,
   Collapsible,
   EmptyState,
   IconButton,
@@ -16,15 +17,19 @@ import {
   Skeleton,
   Stack,
   Tab,
+  Switch,
   Tabs,
   Text,
+  Textarea,
   read,
   set,
   update,
   type IconName
 } from 'orca'
-import { NO_FILTERS, columns, groupByStatus, isFiltering, matcher, sprintView, type Column, type Filters } from './board'
-import type { Item, Project, Session, ViewId } from './protocol'
+import { NO_FILTERS, columns, groupByStatus, isFiltering, matcher, neighbours, sprintView, type Column, type Filters } from './board'
+import type { Item, Project, RunState, Session, Status, ViewId } from './protocol'
+import { RUN_LABEL } from './runs'
+import type { NewForm } from './state'
 import * as state from './state'
 
 const PAGE = 30
@@ -76,6 +81,7 @@ function ProjectViews({ project, me }: { project: Project; me: Session }) {
         ))}
       </Tabs>
       <FilterBar project={project} view={view} filters={active} />
+      <NewItem project={project} view={view} />
       <Content project={project} view={view} keep={keep} filtering={isFiltering(active)} />
     </Stack>
   )
@@ -133,6 +139,60 @@ function FilterBar({ project, view, filters }: { project: Project; view: ViewId;
   )
 }
 
+const NEW: Record<ViewId, NewForm['type'][]> = { kanban: ['userstory'], sprint: ['userstory', 'issue'], backlog: ['userstory'], issues: ['issue'], epics: [] }
+const NOUN = { userstory: 'story', task: 'task', issue: 'issue' }
+
+function NewItem({ project, view }: { project: Project; view: ViewId }) {
+  const form = read(state.newItem)
+  const busy = read(state.busy)
+  if (!form) {
+    const types = NEW[view].filter((type) => project.canCreate[type] && (type !== 'issue' || project.views.includes('issues')))
+    if (types.length === 0 || (view === 'sprint' && read(state.sprintId) === null)) return null
+    return (
+      <Row gap="xs">
+        {types.map((type) => (
+          <Button key={type} size="sm" variant="outline" icon="add" onPress={() => state.openNew(type)}>
+            {`New ${NOUN[type]}`}
+          </Button>
+        ))}
+      </Row>
+    )
+  }
+  return (
+    <Card title={`New ${NOUN[form.type]}`}>
+      <Stack gap="sm">
+        <Input label="Title" value={form.subject} maxLength={500} onChange={(subject) => state.editNew({ subject })} onSubmit={() => void state.createItem()} />
+        <Textarea label="Description" rows={4} placeholder="Markdown. Lines like “- [ ] Works offline” become checkboxes." value={form.description} onChange={(description) => state.editNew({ description })} />
+        <Row gap="sm" wrap>
+          <Select
+            label="Status"
+            value={String(form.status ?? 'default')}
+            options={[{ value: 'default', label: 'Default' }, ...project.statuses[form.type].map((s) => ({ value: String(s.id), label: s.name }))]}
+            onChange={(v) => state.editNew({ status: v === 'default' ? null : Number(v) })}
+          />
+          {form.type === 'userstory' && project.swimlanes.length > 0 && (
+            <Select
+              label="Swimlane"
+              value={String(form.swimlane ?? 'none')}
+              options={[{ value: 'none', label: 'Default' }, ...project.swimlanes.map((s) => ({ value: String(s.id), label: s.name }))]}
+              onChange={(v) => state.editNew({ swimlane: v === 'none' ? null : Number(v) })}
+            />
+          )}
+        </Row>
+        <Switch label="Assign to me" checked={form.mine} onChange={(mine) => state.editNew({ mine })} />
+        <Row gap="xs">
+          <Button disabled={busy || !form.subject.trim()} onPress={() => void state.createItem()}>
+            Create
+          </Button>
+          <Button variant="ghost" disabled={busy} onPress={() => set(state.newItem, null)}>
+            Cancel
+          </Button>
+        </Row>
+      </Stack>
+    </Card>
+  )
+}
+
 type ContentProps = { project: Project; view: ViewId; keep: (item: Item) => boolean; filtering: boolean }
 
 function Content({ project, view, keep, filtering }: ContentProps) {
@@ -187,14 +247,14 @@ function Kanban({ project, items, keep }: { project: Project; items: Item[]; kee
                 </Text>
                 <Badge tone={c.over ? 'danger' : 'neutral'}>{count(c)}</Badge>
               </Row>
-              <Cards id={`column-${c.status.id}`} label={c.status.name} items={c.items} project={project} inColumn />
+              <Cards id={`column-${c.status.id}`} label={c.status.name} items={c.items} project={project} inColumn arrows />
             </Box>
           ))}
         </Box>
       ) : (
         cols.map((c) => (
           <Collapsible key={c.status.id} title={`${c.status.name} (${count(c)})`} description={c.over ? 'Over the WIP limit' : undefined} defaultOpen={!c.status.closed}>
-            <Cards id={`column-${c.status.id}`} label={c.status.name} items={c.items} project={project} inColumn />
+            <Cards id={`column-${c.status.id}`} label={c.status.name} items={c.items} project={project} inColumn arrows />
           </Collapsible>
         ))
       )}
@@ -253,6 +313,7 @@ function SprintBoard({ project, keep, filtering }: { project: Project; keep: (it
           {board.rows.slice(0, limitOf('stories')).map(({ story, tasks }) => (
             <Box key={story.id} gap="xs" padding="xs" radius="md" border>
               <List label={`Story ${story.ref}`}>{card(story, project)}</List>
+              <Actions item={story} project={project} />
               {tasks.length > 0 && (
                 <Box paddingX="sm">
                   <Cards id={`story-${story.id}`} label={`Tasks of #${story.ref}`} items={tasks} project={project} />
@@ -297,7 +358,7 @@ function More({ id, total }: { id: string; total: number }) {
 }
 
 /** `inColumn`: the heading above already names the status. */
-export function Cards({ id, label, items, project, inColumn }: { id: string; label: string; items: Item[]; project: Project; inColumn?: boolean }) {
+export function Cards({ id, label, items, project, inColumn, arrows }: { id: string; label: string; items: Item[]; project: Project; inColumn?: boolean; arrows?: boolean }) {
   if (items.length === 0) {
     return (
       <Text muted size="xs">
@@ -307,10 +368,48 @@ export function Cards({ id, label, items, project, inColumn }: { id: string; lab
   }
   return (
     <Stack gap="xs">
-      <List label={label}>{items.slice(0, limitOf(id)).map((item) => card(item, project, inColumn))}</List>
+      {items.slice(0, limitOf(id)).map((item) => (
+        // A list row is one big button, so its actions sit beside it rather than inside.
+        <Box key={`${item.type}-${item.id}`} radius="md" border={arrows} background={arrows ? 'card' : 'none'}>
+          <List label={`${label} #${item.ref}`}>{card(item, project, inColumn)}</List>
+          <Actions item={item} project={project} arrows={arrows} />
+        </Box>
+      ))}
       <More id={id} total={items.length} />
     </Stack>
   )
+}
+
+/** Move a card one column, or straight to done. */
+function Actions({ item, project, arrows }: { item: Item; project: Project; arrows?: boolean }) {
+  if (!project.canEdit[item.type] || item.type === 'epic') return null
+  const { previous, next, done } = neighbours(project.statuses[item.type], item)
+  const move = (status: Status) => () => void state.moveCard(item, { status: status.id })
+  if (!arrows && !done) return null
+  return (
+    <Box direction="row" justify="end" paddingX="xs">
+      {arrows && previous && (
+        <Button size="xs" variant="ghost" tooltip={`Move #${item.ref} to ${previous.name}`} onPress={move(previous)}>
+          ←
+        </Button>
+      )}
+      {arrows && next && (
+        <Button size="xs" variant="ghost" tooltip={`Move #${item.ref} to ${next.name}`} onPress={move(next)}>
+          →
+        </Button>
+      )}
+      {done && <IconButton icon="check" size="xs" variant="ghost" label={`Mark #${item.ref} ${done.name}`} onPress={move(done)} />}
+    </Box>
+  )
+}
+
+export const RUN_TONE: Record<RunState, 'accent' | 'success' | 'warning' | 'danger'> = {
+  working: 'accent',
+  waiting: 'warning',
+  stopped: 'warning',
+  delivering: 'accent',
+  delivered: 'success',
+  failed: 'danger'
 }
 
 const TYPE_ICON: Record<Item['type'], IconName> = { epic: 'zap', userstory: 'book', task: 'file-text', issue: 'bug' }
@@ -318,6 +417,7 @@ const TYPE_ICON: Record<Item['type'], IconName> = { epic: 'zap', userstory: 'boo
 /** A function, not a component: a List accepts ListItem children only. */
 export function card(item: Item, project: Project, inColumn = false) {
   const status = project.statuses[item.type].find((s) => s.id === item.status)
+  const run = read(state.runs)[`${item.type}:${item.id}`]
   const priority = item.type === 'issue' ? project.priorities.find((p) => p.id === item.priority) : undefined
   return (
     <ListItem
@@ -329,6 +429,7 @@ export function card(item: Item, project: Project, inColumn = false) {
     >
       <Row gap="xs" wrap>
         {status && !inColumn && <Badge tone={item.closed ? 'success' : 'neutral'}>{status.name}</Badge>}
+        {run && <Badge tone={RUN_TONE[run.state]}>{run.state === 'delivered' && run.prUrl ? 'PR open' : RUN_LABEL[run.state]}</Badge>}
         {item.blocked && <Badge tone="danger">Blocked</Badge>}
         {priority && <Badge tone={/high|urgent|critical/i.test(priority.name) ? 'danger' : 'neutral'}>{priority.name}</Badge>}
       </Row>

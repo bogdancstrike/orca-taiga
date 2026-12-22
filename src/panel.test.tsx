@@ -88,7 +88,7 @@ test('starts work with Claude Code by default', async () => {
   })
   await v.press({ role: 'button', text: /Checkout with saved cards/ })
   await v.press({ role: 'button', text: 'Start work' })
-  await v.select({ label: 'Then move to' }, '2')
+  await v.select({ label: 'When it starts, move to' }, '2')
   await v.press({ role: 'button', text: 'Create workspace' })
   assert.deepEqual([sent.agent, sent.orcaProjectId, sent.hostId, sent.moveTo, sent.postBranch], ['claude', 'p1', 'local', 2, true])
   assert.match(text(v), /Workspace ready on tg-10-checkout/)

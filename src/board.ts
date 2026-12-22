@@ -92,3 +92,23 @@ export function sprintView(content: SprintContent, keep: (item: Item) => boolean
 export function groupByStatus(statuses: readonly Status[], items: readonly Item[]): { status: Status; items: Item[] }[] {
   return statuses.map((status) => ({ status, items: items.filter((i) => i.status === status.id) })).filter((g) => g.items.length > 0)
 }
+
+/** The columns left and right of a card, and the first status that counts as done. */
+export function neighbours(statuses: readonly Status[], item: Item): { previous: Status | null; next: Status | null; done: Status | null } {
+  const at = statuses.findIndex((s) => s.id === item.status)
+  return {
+    previous: at > 0 ? statuses[at - 1] : null,
+    next: at >= 0 ? (statuses[at + 1] ?? null) : null,
+    done: item.closed ? null : (statuses.find((s) => s.closed) ?? null)
+  }
+}
+
+/** A card after a move, before Taiga has answered. Taiga puts a moved card last in its new column. */
+export function applyMove(items: Item[], moved: Item, statuses: readonly Status[], change: { status?: number; swimlane?: number | null; sprint?: number | null }): Item[] {
+  const closed = statuses.find((s) => s.id === change.status)?.closed ?? moved.closed
+  const next = { ...moved, ...change, closed }
+  return [...items.filter((i) => i.id !== moved.id), next]
+}
+
+/** A sensible first choice for a status, by the names teams use. */
+export const statusLike = (statuses: readonly Status[], pattern: RegExp): Status | null => statuses.find((s) => !s.closed && pattern.test(s.name)) ?? null

@@ -1,8 +1,10 @@
 import { assert, test } from 'orca/testing'
-import { NO_FILTERS, columns, defaultSprint, matcher, sprintView } from './board'
+import { NO_FILTERS, applyMove, columns, defaultSprint, matcher, neighbours, sprintView } from './board'
+import { addBoxes, segments, toggle } from './checklist'
 import { boardItems, item, kanban, scrum, story } from './fixtures'
-import { PROMPT_MAX, contextBlock, filePrompt, fullPrompt, shortenedPrompt, splitCriteria, workspaceName } from './launch'
+import { PROMPT_MAX, contextBlock, filePrompt, fullPrompt, instructionsFor, shortenedPrompt, splitCriteria, workspaceName } from './launch'
 import { isBranchName, isLinkComment, isPrUrl, linkComment, readLinks } from './links'
+import { parseReport, readEvent } from './runs'
 import { mapItem, mapProject } from './taiga/map'
 
 const everything = () => true
@@ -48,7 +50,7 @@ test('a sprint keeps a story whose task matches, and shows tasks without a story
 })
 
 test('finds acceptance criteria under a heading or a bold line', () => {
-  assert.deepEqual(splitCriteria('Intro\n\n## Acceptance criteria\n- a\n### Detail\n- b\n## Notes\nn'), { criteria: '- a\n### Detail\n- b', rest: 'Intro\n\n## Notes\nn' })
+  assert.deepEqual(splitCriteria('Intro\n\n## Acceptance criteria\n- a\n### Detail\n- b\n## Notes\nn'), { criteria: '- a\n### Detail\n- b', rest: 'Intro\n\n## Notes\nn', range: { from: 2, to: 6 } })
   assert.equal(splitCriteria('**Definition of Done:**\n- a\n\n**Other**\nx').criteria, '- a')
   assert.equal(splitCriteria('```\n## Acceptance criteria\nx\n```').criteria, null)
   assert.equal(splitCriteria('Nothing here').criteria, null)
@@ -84,7 +86,7 @@ test('no prompt is ever longer than Orca accepts', () => {
 })
 
 test('links survive a round trip through comments', () => {
-  const at = (text: string, n: number) => ({ id: String(n), author: 'a', at: n, text })
+  const at = (text: string, n: number) => ({ id: String(n), author: 'a', authorId: 1, at: n, text })
   const branch = { kind: 'branch', value: 'feature/tg-1' } as const
   const pr = { kind: 'pr', value: 'https://github.com/a/b/pull/1' } as const
   const comments = [at(linkComment(pr), 2), at(linkComment(branch), 1), at(linkComment(branch), 3), at('**Branch:** not in code', 4)]
@@ -107,4 +109,37 @@ test('maps the parts of Taiga JSON that are easy to get wrong', () => {
   assert.deepEqual(project.views, ['kanban'])
   assert.deepEqual(project.statuses.userstory.map((s) => s.name), ['A', 'B'])
   assert.deepEqual([project.canEdit.userstory, project.canEdit.task, project.canComment.task], [true, false, true])
+})
+
+test('finds checkboxes and leaves code blocks alone', () => {
+  const text = 'Intro\n- [ ] **One** `x`\n  - [X] [Two](http://a.b)\n```\n- [ ] code\n```\n- plain'
+  const found = segments(text)
+  assert.deepEqual(
+    found.map((s) => (s.kind === 'check' ? [s.line, s.label, s.checked, s.depth] : s.text)),
+    ['Intro', [1, 'One x', false, 0], [2, 'Two', true, 1], '```\n- [ ] code\n```\n- plain']
+  )
+  assert.equal(addBoxes('- a\n- [x] b\n1. c\n- d', 0, 3), '- [ ] a\n- [x] b\n1. [ ] c\n- d')
+  assert.equal(toggle('- [ ] a\n- [ ] a', 5, '- [ ] a', true), null)
+  assert.equal(toggle('- [ ] a\n- [ ] a', 1, '- [ ] a', true), '- [ ] a\n- [x] a')
+})
+
+test('reads a report and an agent event', () => {
+  assert.deepEqual(parseReport('# Title: Add cards\n\nDid it.\n', 'f'), { title: 'Add cards', summary: 'Did it.' })
+  assert.deepEqual(parseReport(`${'x'.repeat(130)}\nmore`, 'Story'), { title: 'Story', summary: `${'x'.repeat(130)}\n\nmore` })
+  assert.equal(parseReport(' \n', 'f'), null)
+  const event = (state: 'working' | 'done' | 'blocked', outcome?: string) => readEvent({ workspaceId: 'w', state: 'working', mainAgent: { state, outcome } })
+  assert.deepEqual([event('working'), event('blocked'), event('done', 'success'), event('done', 'interruption'), event('done')], ['working', 'waiting', 'finished', 'stopped', 'finished'])
+})
+
+test('a moved card goes last in its column and takes on its closed state', () => {
+  const [a, b] = [item(1), item(2, { status: 3, closed: true })]
+  assert.deepEqual(applyMove([a, b], a, scrum.statuses.userstory, { status: 3 }).map((i) => [i.id, i.status, i.closed]), [[2, 3, true], [1, 3, true]])
+  assert.deepEqual(Object.values(neighbours(scrum.statuses.userstory, item(1, { status: 2 }))).map((s) => s?.name), ['New', 'Done', 'Done'])
+})
+
+test('the hand-over fits beside a long description', () => {
+  const prompt = shortenedPrompt({ ...story, description: 'y'.repeat(9000) }, instructionsFor('z'.repeat(1500), true))
+  assert.ok(prompt.length <= PROMPT_MAX)
+  assert.match(prompt, /report\.md/)
+  assert.ok(!instructionsFor('', false).includes('report.md'))
 })

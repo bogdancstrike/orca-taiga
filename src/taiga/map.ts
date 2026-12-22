@@ -64,7 +64,9 @@ export function mapProject(raw: Json, swimlanes: Json[], sprints: Json[]): Proje
     swimlanes: [...swimlanes].sort(byOrder).map(mapSwimlane),
     sprints: sprints.map(mapSprint).sort((a, b) => b.start.localeCompare(a.start)),
     canEdit: can('modify'),
-    canComment: can('comment')
+    canComment: can('comment'),
+    canCreate: can('add'),
+    isAdmin: Boolean(raw.i_am_admin)
   }
 }
 
@@ -84,6 +86,7 @@ export function mapItem(type: ItemType, raw: Json): Item {
     blocked: Boolean(raw.is_blocked),
     priority: raw.priority ?? null,
     swimlane: raw.swimlane ?? null,
+    sprint: raw.milestone ?? null,
     story: raw.user_story ?? null,
     storyRef: raw.user_story_extra_info?.ref ?? null
   }
@@ -92,5 +95,5 @@ export function mapItem(type: ItemType, raw: Json): Item {
 export const mapComments = (raw: Json[]): Comment[] =>
   raw
     .filter((c) => c.comment && !c.delete_comment_date)
-    .map((c) => ({ id: String(c.id), author: c.user?.name || c.user?.username || 'Unknown', at: Date.parse(c.created_at), text: c.comment }))
+    .map((c) => ({ id: String(c.id), author: c.user?.name || c.user?.username || 'Unknown', authorId: c.user?.pk ?? null, at: Date.parse(c.created_at), text: c.comment }))
     .sort((a, b) => b.at - a.at)

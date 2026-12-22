@@ -1,7 +1,17 @@
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, assert, hostError, mockHost, mountWorker, test, type TestWorker } from 'orca/testing'
 import { PROMPT_MAX } from './launch'
 import type { Answer, StartInput, StartResult } from './protocol'
 import * as main from './worker'
+
+/** A repository with one commit, standing in for the worktree Orca would make. */
+const repo = mkdtempSync(join(tmpdir(), 'orca-taiga-test-'))
+const git = (...args: string[]) => execFileSync('git', args, { cwd: repo, encoding: 'utf8' }).trim()
+git('init', '-qb', 'me/tg-42-saved-cards')
+git('-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-q', '--allow-empty', '-m', 'start')
 
 const realFetch = globalThis.fetch
 let worker: TestWorker | undefined
@@ -40,8 +50,8 @@ const signedIn = {
   storage: { session: { address: 'http://t', api: 'http://t/api/v1', userId: 5, username: 'ada', fullName: 'Ada' } },
   secrets: { tokens: JSON.stringify({ auth: 'a', refresh: 'r' }) }
 }
-const made = { id: 'w1', kind: 'worktree', name: 'tg-42-saved-cards', projectId: 'p', path: '/tmp/x', branch: 'refs/heads/me/tg-42-saved-cards', hostId: 'local' }
-const input: StartInput = { projectId: 9, type: 'userstory', id: 1, orcaProjectId: 'p', hostId: 'local', baseBranch: '', agent: 'claude', instructions: '', moveTo: 2, postBranch: true }
+const made = { id: 'w1', kind: 'worktree', name: 'tg-42-saved-cards', projectId: 'p', path: repo, branch: 'refs/heads/me/tg-42-saved-cards', hostId: 'local' }
+const input: StartInput = { projectId: 9, type: 'userstory', id: 1, orcaProjectId: 'p', hostId: 'local', baseBranch: '', agent: 'claude', instructions: '', moveTo: 2, postBranch: true, deliver: false, draft: false, finishStatus: null }
 
 async function mountOn(create: (params: unknown) => unknown) {
   let exists = false
@@ -93,7 +103,7 @@ test('answers while the agent is still starting, and reports a late failure', as
   const pending = start()
   for (let i = 0; i < 100 && taiga.story.status !== 2; i++) await new Promise((r) => setTimeout(r, 20))
   assert.equal(taiga.story.status, 2)
-  assert.equal(worker!.posts.length, 0)
+  assert.ok(!JSON.stringify(worker!.posts).includes('agentFailed'))
   failAgent(hostError('action_failed', 'not logged in'))
   assert.deepEqual(await pending, { ok: true, value: { workspaceId: 'w1', branch: 'me/tg-42-saved-cards', warnings: [] } })
   assert.match(JSON.stringify(worker!.posts), /work.agentFailed.*not logged in/)
@@ -159,4 +169,23 @@ test('no answer or log line contains a token', async () => {
   await worker!.request('item.get', { projectId: 9, type: 'issue', id: 404 })
   assert.ok(!/"(auth|refresh|api)"/.test(JSON.stringify(session)))
   assert.ok(!worker!.logs.join().includes('Bearer'))
+})
+
+test('a tick changes one line of the newest text, whoever edited the rest', async () => {
+  const taiga = fakeTaiga('Intro\r\n- [ ] One\r\n- [ ] Two')
+  await mountOn(() => ({}))
+  taiga.story.description = 'New line above\r\nIntro\r\n- [ ] One\r\n- [ ] Two'
+  taiga.story.version = 5
+  const key = { projectId: 9, type: 'userstory' as const, id: 1 }
+  assert.ok(((await worker!.request('item.check', { ...key, line: 2, raw: '- [ ] Two', checked: true })) as Answer<unknown>).ok)
+  assert.equal(taiga.story.description, 'New line above\r\nIntro\r\n- [ ] One\r\n- [x] Two')
+  const gone = (await worker!.request('item.check', { ...key, line: 2, raw: '- [ ] Three', checked: true })) as Answer<unknown>
+  assert.equal(!gone.ok && gone.code, 'conflict')
+})
+
+test('an edit sends only the fields that were given', async () => {
+  const taiga = fakeTaiga()
+  await mountOn(() => ({}))
+  await worker!.request('item.update', { projectId: 9, type: 'userstory', id: 1, version: 1, subject: ' New ', tags: ['iOS', 'ios', ' '], blocked: true })
+  assert.deepEqual(taiga.patches, [{ version: 1, subject: 'New', tags: ['ios'], is_blocked: true }])
 })

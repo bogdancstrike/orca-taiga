@@ -107,6 +107,10 @@ export class TaigaClient {
     return this.request(path, { method: 'PATCH', body }).then(json)
   }
 
+  post(path: string, body: unknown): Promise<Json> {
+    return this.request(path, { method: 'POST', body }).then((r) => r.text()).then((text) => (text ? JSON.parse(text) : null))
+  }
+
   /** Every page up to `LIST_CAP`; `truncated` says there was more. */
   async list(path: string): Promise<{ rows: Json[]; truncated: boolean }> {
     const rows: Json[] = []

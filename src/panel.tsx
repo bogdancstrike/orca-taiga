@@ -7,6 +7,7 @@ import { isInsecure } from './taiga/url'
 
 export function setup(ctx: PanelContext): void {
   ctx.subscriptions.push(plugin.on('work.agentFailed', ({ message }) => set(state.notice, { tone: 'warning', text: message })))
+  ctx.subscriptions.push(plugin.on('work.changed', ({ run }) => state.runChanged(run)))
   void state.restore()
 }
 

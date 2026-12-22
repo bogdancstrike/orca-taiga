@@ -1,8 +1,8 @@
 // The panel's state and everything that changes it. Components only read atoms and call these.
 import { atom, plugin, read, set, update } from 'orca'
-import { NO_FILTERS, defaultSprint, type Filters } from './board'
+import { NO_FILTERS, applyMove, defaultSprint, statusLike, type Filters } from './board'
 import { DEFAULT_INSTRUCTIONS } from './launch'
-import type { Api, ItemDetail, ItemKey, ItemList, ItemType, Project, ProjectRef, Session, SprintContent, ViewId, WorkContext } from './protocol'
+import type { Api, Item, ItemChange, ItemDetail, ItemKey, ItemList, ItemType, Project, ProjectRef, Run, Session, SprintContent, ViewId, WorkContext } from './protocol'
 
 export type Notice = { tone: 'danger' | 'warning' | 'success'; text: string; retry?: () => void }
 export type StartForm = {
@@ -13,6 +13,19 @@ export type StartForm = {
   instructions: string
   moveTo: string
   postBranch: boolean
+  deliver: boolean
+  draft: boolean
+  finishStatus: string
+}
+type StartChoices = Pick<StartForm, 'agent' | 'moveTo' | 'postBranch' | 'deliver' | 'draft' | 'finishStatus'>
+export type EditForm = { subject: string; description: string; tags: string; blocked: boolean; blockedNote: string }
+export type NewForm = {
+  type: 'userstory' | 'task' | 'issue'
+  subject: string
+  description: string
+  status: number | null
+  swimlane: number | null
+  mine: boolean
 }
 
 /** `undefined` until the worker answered. */
@@ -43,6 +56,16 @@ export const detail = atom<ItemDetail | null>(null)
 export const comment = atom('')
 export const prUrl = atom('')
 export const start = atom<StartForm | null>(null)
+/** The last choices per project and item type, so the form is filled in next time. */
+const startChoices = atom<Record<string, StartChoices>>('startChoices', {}, { persist: 'plugin' })
+export const edit = atom<EditForm | null>(null)
+export const newItem = atom<NewForm | null>(null)
+export const newTask = atom('')
+/** The comment being rewritten, or about to be deleted. */
+export const editedComment = atom<{ id: string; text: string } | null>(null)
+export const doomedComment = atom<string | null>(null)
+/** The newest agent run of each item, by `type:id`. */
+export const runs = atom<Record<string, Run>>({})
 
 class RequestError extends Error {
   code: string
@@ -163,6 +186,7 @@ function clearView(): void {
   set(list, null)
   set(sprint, null)
   set(shown, {})
+  set(newItem, null)
 }
 
 async function loadView(): Promise<void> {
@@ -171,6 +195,7 @@ async function loadView(): Promise<void> {
   const which = read(view)
   if (!current) return
   const ticket = ++listLoad
+  void loadRuns(current.id)
   try {
     if (which === 'sprint') {
       const content = id === null ? null : await ask('view.sprint', { projectId: current.id, sprintId: id })
@@ -183,6 +208,71 @@ async function loadView(): Promise<void> {
     if (ticket === listLoad) report(error, () => void loadView())
   }
 }
+
+async function loadRuns(id: number): Promise<void> {
+  // Only badges depend on it, so a failure is not worth a message.
+  const found = await ask('work.runs', { projectId: id }).catch(() => null)
+  if (found && read(projectId) === id) set(runs, Object.fromEntries(found.map((run) => [`${run.type}:${run.id}`, run])))
+}
+
+/** The worker says an agent's state changed. */
+export function runChanged(run: Run): void {
+  update(runs, (all) => ({ ...all, [`${run.type}:${run.id}`]: run }))
+  const item = read(detail)
+  if (!item || item.type !== run.type || item.id !== run.id) return
+  // Shown at once; a finished delivery also left a comment and maybe a new status.
+  set(detail, { ...item, run })
+  if (run.state === 'delivered') void loadItem(item)
+}
+
+/** Moves a card right away and puts it back if Taiga refuses. */
+export async function moveCard(item: Item, change: Pick<ItemChange, 'status' | 'swimlane' | 'sprint'>): Promise<void> {
+  const current = read(project)
+  if (!current) return
+  const statuses = current.statuses[item.type]
+  const place = (items: Item[]) => (items.some((i) => i.id === item.id) ? applyMove(items, item, statuses, change) : items)
+  // In a sprint or a story the order means something else, so the card stays where it is.
+  const inPlace = (items: Item[]) => items.map((i) => (i.type === item.type && i.id === item.id ? applyMove([], i, statuses, change)[0] : i))
+  set(notice, null)
+  update(list, (l) => l && { ...l, items: read(view) === 'kanban' ? place(l.items) : inPlace(l.items) })
+  update(sprint, (c) => c && { ...c, stories: inPlace(c.stories), tasks: inPlace(c.tasks), issues: inPlace(c.issues) })
+  update(detail, (d) => d && { ...d, children: inPlace(d.children) })
+  try {
+    await ask('item.move', { projectId: current.id, type: item.type, id: item.id, ...change })
+    // Taiga closes a story when its last task closes, and the other way round.
+    if (item.type === 'task') await (read(detail) ? loadItem(read(detail) as ItemDetail) : loadView())
+  } catch (error) {
+    report(error)
+    const open = read(detail)
+    await (open ? loadItem(open) : loadView())
+  }
+}
+
+export const openNew = (type: NewForm['type'], fields: Partial<NewForm> = {}) =>
+  set(newItem, { type, subject: '', description: '', status: null, swimlane: read(lane), mine: false, ...fields })
+
+export const editNew = (fields: Partial<NewForm>) => update(newItem, (form) => form && { ...form, ...fields })
+
+export const createItem = () =>
+  action(async () => {
+    const form = read(newItem)
+    const current = read(project)
+    if (!form?.subject.trim() || !current) return
+    const made = await ask('item.create', {
+      projectId: current.id,
+      type: form.type,
+      subject: form.subject,
+      description: form.description,
+      assignee: form.mine ? (read(session)?.userId ?? null) : null,
+      status: form.status,
+      sprint: read(view) === 'sprint' ? read(sprintId) : null,
+      swimlane: form.swimlane,
+      story: null
+    })
+    set(newItem, null)
+    await loadView()
+    set(notice, { tone: 'success', text: `Created #${made.ref}.` })
+  })
 
 export function chooseView(next: ViewId): void {
   if (next === read(view)) return
@@ -222,6 +312,10 @@ async function loadItem(item: { type: ItemType; id: number }): Promise<void> {
 function show(item: { type: ItemType; id: number }): void {
   set(detail, null)
   set(start, null)
+  set(edit, null)
+  set(newTask, '')
+  set(editedComment, null)
+  set(doomedComment, null)
   set(comment, '')
   set(prUrl, '')
   set(notice, null)
@@ -241,32 +335,85 @@ export function back(): void {
   itemLoad++
   set(detail, null)
   set(start, null)
+  set(edit, null)
   set(notice, null)
   // The list may show an old status or assignee.
   void loadView()
 }
 
-const change = (fields: { status?: number; assignee?: number | null; comment?: string }) => {
+/** One request that answers with the item as it is afterwards. */
+const rewrite = (request: (item: ItemDetail) => Promise<ItemDetail>, done?: () => void) => {
   const item = read(detail)
   if (!item) return
   return action(
     async () => {
-      const next = await ask('item.update', { ...keyOf(item), version: item.version, ...fields })
-      if (isOpen(item)) set(detail, next)
-      if (fields.comment) set(comment, '')
+      const next = await request(item)
+      if (isOpen(item)) {
+        set(detail, next)
+        done?.()
+      }
     },
+    // What the person typed stays in its form, so nothing is lost.
     (error) => (error.code === 'conflict' ? loadItem(item) : undefined)
   )
 }
+
+export const change = (fields: ItemChange, done?: () => void) =>
+  rewrite((item) => ask('item.update', { ...keyOf(item), version: item.version, ...fields }), done)
 
 const isOpen = (item: { type: ItemType; id: number }): boolean => {
   const top = read(trail).at(-1)
   return top?.id === item.id && top.type === item.type
 }
 
-export const setStatus = (status: number) => change({ status })
-export const setAssignee = (assignee: number | null) => change({ assignee })
-export const addComment = () => (read(comment).trim() ? change({ comment: read(comment) }) : undefined)
+export const addComment = () => (read(comment).trim() ? change({ comment: read(comment) }, () => set(comment, '')) : undefined)
+
+export const saveComment = () => {
+  const edited = read(editedComment)
+  if (!edited?.text.trim()) return
+  return rewrite((item) => ask('comment.edit', { ...keyOf(item), commentId: edited.id, text: edited.text }), () => set(editedComment, null))
+}
+
+export const deleteComment = (commentId: string) =>
+  rewrite((item) => ask('comment.delete', { ...keyOf(item), commentId }), () => set(doomedComment, null))
+
+export const check = (line: number, raw: string, checked: boolean) => rewrite((item) => ask('item.check', { ...keyOf(item), line, raw, checked }))
+
+export const openEdit = (item: ItemDetail) =>
+  set(edit, { subject: item.subject, description: item.description, tags: item.tags.join(', '), blocked: item.blocked, blockedNote: item.blockedNote })
+
+export const editFields = (fields: Partial<EditForm>) => update(edit, (form) => form && { ...form, ...fields })
+
+export const saveEdit = () => {
+  const form = read(edit)
+  const item = read(detail)
+  if (!form || !item) return
+  const tags = form.tags.split(',').map((tag) => tag.trim()).filter(Boolean)
+  const fields: ItemChange = {}
+  // Only what changed is sent, so an untouched field can never be written back stale.
+  if (form.subject !== item.subject) fields.subject = form.subject
+  if (form.description !== item.description) fields.description = form.description
+  if (tags.join() !== item.tags.join()) fields.tags = tags
+  if (form.blocked !== item.blocked) fields.blocked = form.blocked
+  if (form.blockedNote !== item.blockedNote) fields.blockedNote = form.blockedNote
+  if (Object.keys(fields).length === 0) return set(edit, null)
+  return change(fields, () => set(edit, null))
+}
+
+export const addTask = () =>
+  action(async () => {
+    const story = read(detail)
+    const subject = read(newTask)
+    if (!story || !subject.trim()) return
+    await ask('item.create', { projectId: read(projectId) as number, type: 'task', subject, description: '', assignee: null, status: null, sprint: story.sprint, swimlane: null, story: story.id })
+    set(newTask, '')
+    if (isOpen(story)) await loadItem(story)
+  })
+
+export const deliver = (workspaceId: string, options: { allowDirty?: boolean; withoutPr?: boolean } = {}) =>
+  action(async () => {
+    await ask('work.deliver', { workspaceId, allowDirty: options.allowDirty ?? false, withoutPr: options.withoutPr ?? false })
+  })
 
 export const link = (kind: 'branch' | 'pr', value: string) =>
   action(async () => {
@@ -296,18 +443,30 @@ export const findPr = () =>
 
 export const openStart = () =>
   action(async () => {
+    const item = read(detail)
+    const current = read(project)
+    if (!item || !current) return
     const context = await ask('work.context', null)
+    const statuses = current.statuses[item.type]
+    const known = (id: string | undefined) => id === 'keep' || statuses.some((s) => String(s.id) === id)
+    const guess = (pattern: RegExp) => String(statusLike(statuses, pattern)?.id ?? 'keep')
+    const last = read(startChoices)[choicesKey(item)]
     const preferred = context.projects.find((p) => p.id === context.currentProjectId) ?? context.projects[0]
     set(start, {
       context,
       orcaProjectId: preferred?.id ?? '',
       baseBranch: '',
-      agent: 'claude',
+      agent: last?.agent ?? 'claude',
       instructions: DEFAULT_INSTRUCTIONS,
-      moveTo: 'keep',
-      postBranch: true
+      moveTo: last && known(last.moveTo) ? last.moveTo : guess(/progress|doing|develop/i),
+      postBranch: last?.postBranch ?? true,
+      deliver: last?.deliver ?? true,
+      draft: last?.draft ?? false,
+      finishStatus: last && known(last.finishStatus) ? last.finishStatus : guess(/review|test|qa/i)
     })
   })
+
+const choicesKey = (item: { type: ItemType }) => `${read(projectId)}:${item.type}`
 
 export const editStart = (fields: Partial<StartForm>) => update(start, (form) => form && { ...form, ...fields })
 
@@ -327,10 +486,15 @@ export const startWork = () =>
         agent: form.agent === 'none' ? '' : form.agent,
         instructions: form.instructions,
         moveTo: form.moveTo === 'keep' ? null : Number(form.moveTo),
-        postBranch: form.postBranch
+        postBranch: form.postBranch,
+        deliver: form.deliver,
+        draft: form.draft,
+        finishStatus: form.finishStatus === 'keep' ? null : Number(form.finishStatus)
       },
       120_000
     )
+    const { agent, moveTo, postBranch, deliver, draft, finishStatus } = form
+    update(startChoices, (all) => ({ ...all, [choicesKey(item)]: { agent, moveTo, postBranch, deliver, draft, finishStatus } }))
     set(start, null)
     set(
       notice,
