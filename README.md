@@ -21,11 +21,13 @@
   <img alt="Works with 28 coding agents" src="https://img.shields.io/badge/coding%20agents-28-D97757">
   <img alt="Docker for development" src="https://img.shields.io/badge/Docker-dev%20Taiga-2496ED?logo=docker&logoColor=white">
   <img alt="Tested with Playwright" src="https://img.shields.io/badge/Playwright-UI%20tests-2EAD33">
-  <img alt="Version" src="https://img.shields.io/badge/version-0.2.4-informational">
+  <img alt="Version" src="https://img.shields.io/badge/version-0.2.5-informational">
+  <a href="https://orca.dev/plugins/bogdancstrike/orca-taiga"><img alt="On the Orca plugin directory" src="https://img.shields.io/badge/Orca%20plugins-listed-0B2B33"></a>
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-blue"></a>
 </p>
 
 <p align="center">
+  <a href="https://orca.dev/plugins/bogdancstrike/orca-taiga"><strong>Get it on orca.dev</strong></a> ·
   <a href="#screenshots">Screenshots</a> ·
   <a href="#features">Features</a> ·
   <a href="#install">Install</a> ·
@@ -82,6 +84,21 @@ Works with any Taiga 6 server. Log in with your Taiga account.
 ## Install
 
 You need Orca 1.4.291 or newer. To have pull requests opened for you, also the [GitHub CLI](https://cli.github.com), logged in.
+
+**From the Orca plugin directory (recommended)**
+
+1. Open **[orca.dev/plugins/bogdancstrike/orca-taiga](https://orca.dev/plugins/bogdancstrike/orca-taiga)**.
+2. Press **Open in Orca**. Orca opens on this plugin.
+3. Press **Install**, read the access it asks for, and approve it.
+
+**From inside Orca**
+
+1. Open **Settings → Plugins**.
+2. The first time only, choose **Add marketplace** and enter the URL
+   `https://github.com/stablyai/orca-community-plugins.git` with the ref `main`.
+3. Search for **Taiga (Unofficial)** and choose **Install**.
+
+**From a terminal**
 
 ```bash
 orca plugin install https://github.com/bogdancstrike/orca-taiga
